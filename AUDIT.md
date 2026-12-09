@@ -21,7 +21,7 @@
   null values are not invented.
 - Data integrity: conflicts/manipulation/stale/proxy downgrade confidence;
   manipulation caps media score (hype != safety); provenance per signal.
-- Tests 49/49 (incl. proxy: no-key 503, invalid mint 400, key header-only
+- Tests 61/61 (incl. proxy: no-key 503, invalid mint 400, key header-only
   never in response/errors, cache, rate limit, CORS allowlist, frontend
   backend use + public fallback): mint validation, sign/block paths, unknown fail-closed, volatility,
   receipt sign/verify + tamper rejection, CoinGecko mapping + error path, media
@@ -31,3 +31,9 @@
   never logged/returned/echoed; generic upstream errors; .env gitignored,
   .env.example placeholder only. Deploying it + entering the key in Vercel
   is Tatang's manual step; until then the public demo runs keyless.
+
+- External audit 9 Dec verified/fixed: critical-signal BLOCK/CAUTION forcing,
+  70/20/10 weights, receipt expiry/canonical/trust limit, fetch timeouts,
+  proxy IP/eviction, /api/guard agent endpoint, ?mint= + copy/export, CI.
+  Tests 61/61. Remaining: backend deploy + key entry (Tatang), Pages backend
+  URL unset, no Ed25519/devnet memo, per-instance cache not durable.

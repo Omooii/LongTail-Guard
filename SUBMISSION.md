@@ -14,7 +14,7 @@
   pro-api.coingecko.com, mint validation + rate limit + cache + CORS
   allowlist + fail-closed, never exposed to browser/repo; frontend falls
   back to public API labelled as such.
-  Prominent token risk warning first; total risk = 80% market + 20% weighted
+  Prominent token risk warning first; total risk = 70% market + 20% weighted
   media analysis (watchlist 30, sentiment 20, official links/social/dev 20,
   categories 15, rank/trending 15; missing = 0/unknown, unknown token blocked);
   attribution in UI/README. API claim/profile/submit: Tatang manual steps,
@@ -36,3 +36,8 @@
   thin liquidity, unknown token; each labelled verified/indicator/unverified.
 - Honest limits: demo receipt (ephemeral key, no funds/mainnet), liquidity
   depth proxy labelled, risky preset labelled demo scenario.
+
+- Audit fixes: critical on-chain/sell signals force BLOCK/CAUTION, weights
+  70/20/10, receipt expiry + honest self-signed trust limit, 8s fetch
+  timeouts, AI-agent GET /api/guard JSON endpoint, ?mint= deep link,
+  copy/export receipt, CI Node 18/20/22, tests 61/61.

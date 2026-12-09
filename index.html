@@ -31,7 +31,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;b
 <p class="small" id="status" aria-live="polite"></p></div>
 <div class="card" id="result" hidden></div>
 <div class="card" id="receiptCard" hidden><h2>Signed guard receipt</h2><pre id="receipt"></pre>
-<button id="verify">Verify receipt signature</button><p class="small" id="verifyOut"></p></div>
+<button id="verify">Verify receipt signature</button><button id="copyReceipt">Copy receipt JSON</button><button id="exportReceipt">Export receipt JSON</button><p class="small" id="verifyOut"></p><p class="small">Receipt is ephemeral self-signed: proves payload integrity + expiry (15 min) only, NOT issuer identity.</p></div>
 <p class="small">Data: CoinGecko public API (no key) via <code>/coins/solana/contract/{mint}</code> + <code>/search/trending</code> (watchlist, sentiment, links, categories, rank); liquidity shown as a labelled market-cap depth proxy when pool data is unavailable. Latest data: CoinGecko categories/trending ecosystem heat + GeckoTerminal pools + Jupiter sell quote + Solana RPC holders/authority + RDAP domain age, each with source/timestamp/confidence/coverage. Honeypot = indicators only, sellability not tested, never claimed confirmed. Risky preset is a labelled demo scenario. Not financial advice.</p>
 </main>
 <script type="module">
@@ -46,7 +46,7 @@ $('mint').addEventListener('input',()=>presetDemo=null);
 $('run').onclick=async()=>{
   const mint=$('mint').value.trim(); $('receiptCard').hidden=true;
   if(!validMint(mint)){$('status').textContent='⚠️ That is not a valid Solana mint address (base58, 32–44 chars). Blocked.';return;}
-  $('status').textContent='Fetching CoinGecko data…';
+  $('status').textContent='Checking 5 sources in parallel: CoinGecko market/media/heat · Solana RPC authority+holders · GeckoTerminal pool · Jupiter sell quote · RDAP domain age… (each fetch times out at 8s)';
   let token,source;
   if(presetDemo){token=presetDemo;source='Labelled demo scenario (thin pool)';}
   else{try{token=await fetchCoinGecko(mint,fetch,{backendUrl:BACKEND_URL});source=token.source;}
@@ -56,7 +56,7 @@ $('run').onclick=async()=>{
   $('result').hidden=false;
   const heatRows=(s.ecosystemHeat?.components||[]).map(c=>`<tr><td>${esc(c.label)}</td><td>${c.score}/${c.weight}</td><td>${esc(c.detail)}</td></tr>`).join('');
   const mediaRows=(s.media.components||[]).map(c=>`<tr><td>${esc(c.label)}</td><td>${c.score}/${c.weight}</td><td>${esc(c.detail)}</td></tr>`).join('');
-  $('result').innerHTML=`<div class="warn" role="alert"><h2>${s.decision==='BLOCK'?'🚨 TOKEN RISK WARNING — DO NOT SIGN':s.decision==='CAUTION'?'⚠️ TOKEN RISK WARNING — CAUTION':'✅ Risk check passed — still verify the mint yourself'}</h2><p>Risk ${s.risk}/100: market/media base (80% market ${s.marketRisk}/100 + 20% media risk ${s.media.risk}/100)${s.ecosystemHeat?.verified?`, then 10% ecosystem-heat hype context (${s.ecosystemHeat.score}/100)`:''}. Media footprint ${s.media.score}/100 (${esc(s.media.label)}). Heat is not safety proof.</p></div>
+  $('result').innerHTML=`<div class="warn" role="alert"><h2>${s.decision==='BLOCK'?'🚨 TOKEN RISK WARNING — DO NOT SIGN':s.decision==='CAUTION'?'⚠️ TOKEN RISK WARNING — CAUTION':'✅ Risk check passed — still verify the mint yourself'}</h2><p>Risk ${s.risk}/100: ${(s.weights.market*100).toFixed(1)}% market ${s.marketRisk}/100 + ${(s.weights.media*100).toFixed(1)}% media risk ${s.media.risk}/100${s.ecosystemHeat?.verified?` + 10% ecosystem-heat hype context (${s.ecosystemHeat.score}/100)`:' (heat unverified, weights renormalised)'}. Media footprint ${s.media.score}/100 (${esc(s.media.label)}). Heat is not safety proof.</p></div>
   <span class="badge ${cls}">${s.decision==='BLOCK'?'⛔ BLOCKED BEFORE SIGNING':s.decision==='SIGN'?'✅ SAFE TO SIGN':'⚠️ CAUTION — SMALL CAP ONLY'}</span>
   <h2>${esc(token.symbol||'Unknown token')} · risk ${s.risk}/100</h2><div class="meter"><i style="width:${s.risk}%"></i></div>
   <p>Price: ${token.priceUsd?'$'+token.priceUsd:'—'} · Market cap: $${fmt(token.marketCap)} · 24h volume: $${fmt(token.volume24h)}<br>
@@ -86,5 +86,9 @@ $('run').onclick=async()=>{
     lastReceipt=null;$('result').innerHTML+='<p><b>No receipt was signed.</b> The block is the action.</p>';
   }
 };
+$('copyReceipt').onclick=async()=>{if(lastReceipt){try{await navigator.clipboard.writeText(JSON.stringify(lastReceipt,null,2));$('verifyOut').textContent='Receipt JSON copied.'}catch{$('verifyOut').textContent='Copy failed — select the JSON manually.'}}};
+$('exportReceipt').onclick=()=>{if(!lastReceipt)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(lastReceipt,null,2)],{type:'application/json'}));a.download='longtail-guard-receipt.json';a.click();URL.revokeObjectURL(a.href);};
+const qMint=new URLSearchParams(location.search).get('mint');
+if(qMint&&validMint(qMint)){$('mint').value=qMint;$('run').click();}
 $('verify').onclick=async()=>{if(lastReceipt)$('verifyOut').textContent=(await verifyReceipt(lastReceipt))?'✅ Signature and hash verified.':'❌ Verification failed.';};
 </script></body></html>

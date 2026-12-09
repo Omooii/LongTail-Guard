@@ -35,7 +35,7 @@ token mint, not a wallet address. **No wallet connect needed.**
   Frontend uses the backend when served from Vercel (same-origin) or when
   `window.LONGTAIL_BACKEND_URL` points at the Vercel deployment; any backend
   failure falls back to the public API, labelled as public in the UI.
-- Price, market cap, 24h volume and 24h change drive market risk (80% of total).
+- Price, market cap, 24h volume and 24h change drive market risk (70% of total).
 - **Weighted media analysis (20% of total risk)**, public fields only, no key:
   watchlist/public interest 30, community sentiment votes 20, official
   links/social/developer presence 20, categories/ecosystem 15, market-cap
@@ -80,7 +80,7 @@ heat can never unblock an unknown token. Source + observed timestamp shown;
 CoinGecko's Solana Ecosystem category currently returns null market data, so
 Solana Meme/Meme categories are used and the null is labelled, never invented.
 
-Tests: `npm test` (Node built-in runner, 50 tests incl. proxy key-safety and UI mint-vs-wallet wording).
+Tests: `npm test` (Node built-in runner, 61 tests incl. proxy key-safety and UI mint-vs-wallet wording).
 
 Data integrity principle: accurate, clean, unmanipulated data only.
 CoinGecko is cross-checked against GeckoTerminal pool volume/reserve/price,
@@ -97,3 +97,27 @@ as safety — and repeated manipulation/conflicts force at least CAUTION.
 - Live demo: https://omooii.github.io/LongTail-Guard/
 - Not financial advice. Risk model is a transparent heuristic, not an audit of
   any token contract.
+
+## Audit fixes (9 Dec 2026, external audit independently verified)
+- Critical signals now affect score AND decision, not just warnings: no Jupiter
+  sell route, Token-2022 permanentDelegate, or transfer fee >=50% force BLOCK;
+  freeze/mint authority, transferHook, holder top-10 >50%, domain <30 days,
+  pool <7 days force at least CAUTION. Transfer-fee % is read from Token-2022
+  extension state when RPC exposes it.
+- Consistent weights: market 70% + media 20% + ecosystem heat 10% = 100%;
+  heat unverified renormalises market/media (77.8/22.2) and says so.
+- Receipt: canonical JSON, 15-minute expiry, Node 18 WebCrypto fallback
+  (`node:crypto`), engines >=18. Honest trust limit: ephemeral self-signed —
+  proves payload integrity/expiry only, NOT issuer identity (no pinned key).
+- All external fetches time out at 8s; UI shows multi-source progress,
+  supports `?mint=<address>`, copy/export receipt JSON.
+- AI-agent endpoint (Vercel): `GET /api/guard?mint=<mint>` returns JSON
+  decision/risk/weights/warnings/signals; uses Analyst proxy core when
+  `COINGECKO_API_KEY` is set server-side, else public data. Key never returned.
+- Proxy: Vercel IP headers preferred over spoofable x-forwarded-for; in-memory
+  cache/rate state pruned + capped (still per-instance best-effort, not durable).
+- CI: GitHub Actions runs `npm test` on Node 18/20/22.
+- Still honest limits: GitHub Pages demo uses public API until
+  `LONGTAIL_BACKEND_URL` points at the Vercel deployment; receipt is ECDSA
+  P-256 demo, not Ed25519/devnet Memo; public RPC rate limits can still
+  fail-closed BLOCK (by design, labelled stale/missing).

@@ -11,7 +11,7 @@ const fullStub=(trendingCoins=[])=>async(url,opts={})=>{
  if(url.includes('mainnet-beta')){const body=JSON.parse(opts.body||'{}');
    if(body.method==='getTokenLargestAccounts')return{ok:true,json:async()=>({result:{context:{slot:1},value:[{uiAmount:100},{uiAmount:50}]}})};
    if(body.method==='getTokenSupply')return{ok:true,json:async()=>({result:{value:{uiAmount:10000}}})};
-   return{ok:true,json:async()=>({result:{value:{owner:'Tokenkeg',data:{parsed:{info:{mintAuthority:'Auth',freezeAuthority:'Freeze',decimals:6,extensions:[]}}}}}})};}
+   return{ok:true,json:async()=>({result:{value:{owner:'Tokenkeg',data:{parsed:{info:{mintAuthority:null,freezeAuthority:null,decimals:6,extensions:[]}}}}}})};}
  return{ok:true,json:async()=>({id:'usd-coin',symbol:'usdc',name:'USDC',last_updated:now,categories:['Stablecoins','Solana Ecosystem','USD Stablecoin'],watchlist_portfolio_users:263426,sentiment_votes_up_percentage:25,market_cap_rank:4,links:{homepage:['https://example.com'],chat_url:['https://discord.example'],repos_url:{github:['https://github.com/example']},whitepaper:'https://example.com/wp'},market_data:{current_price:{usd:1},market_cap:{usd:6e10},total_volume:{usd:2e8},price_change_percentage_24h:0.01}})};
 };
 
@@ -34,7 +34,7 @@ test('media weights sum to 100 and contribute 20% of risk',()=>{assert.equal(Obj
 test('strong media footprint scores high',()=>{const m=scoreMedia({media:strongMedia});assert.ok(m.score>=70,m.score);assert.equal(m.unknownFields.length,0)});
 test('weak/hype media scores low despite high sentiment',()=>{const m=scoreMedia(PRESETS.risky.demo);assert.ok(m.score<40,m.score)});
 test('missing media fields unknown, scored 0, never invented',()=>{const m=scoreMedia({known:true});assert.equal(m.score,0);assert.ok(m.unknownFields.length>=4);
- const s=scoreToken({known:true,liquidityUsd:5e8,volume24h:2e8,marketCap:6e10,priceChange24h:0.1,poolCount:5,ageDays:900});assert.equal(s.media.score,0);assert.equal(s.risk,32);assert.equal(s.decision,'CAUTION')}); // unknown media = caution, not sign
+ const s=scoreToken({known:true,liquidityUsd:5e8,volume24h:2e8,marketCap:6e10,priceChange24h:0.1,poolCount:5,ageDays:900});assert.equal(s.media.score,0);assert.equal(s.risk,34);assert.equal(s.decision,'CAUTION')}); // unknown media = caution, not sign
 test('media can push borderline token to caution/block',()=>{const base={known:true,liquidityUsd:50000,volume24h:20000,marketCap:5e6,priceChange24h:25,poolCount:2,ageDays:60};
  const weak=scoreToken({...base,media:{}});const strong=scoreToken({...base,media:strongMedia});assert.ok(weak.risk>strong.risk)});
 test('trending rank adds media attention points',()=>{const a=scoreMedia({media:{...strongMedia,marketCapRank:null,trendingRank:null}});

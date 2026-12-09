@@ -17,6 +17,16 @@ const sharedCache = new Map();      // name -> {at, data}
 const rateState = new Map();        // clientId -> {windowStart, count}
 
 export function _resetStateForTests() { cache.clear(); sharedCache.clear(); rateState.clear(); }
+export function _stateSizesForTests(){return{cache:cache.size,shared:sharedCache.size,rate:rateState.size}}
+// In-memory state is per serverless instance (best-effort only); prune expired
+// entries and cap size so a warm instance cannot grow without bound.
+function prune(now){
+  for(const[k,v]of cache)if(now-v.at>=CACHE_TTL_MS)cache.delete(k);
+  for(const[k,v]of sharedCache)if(now-v.at>=SHARED_TTL_MS)sharedCache.delete(k);
+  for(const[k,v]of rateState)if(now-v.windowStart>=RATE_WINDOW_MS)rateState.delete(k);
+  while(cache.size>500)cache.delete(cache.keys().next().value);
+  while(rateState.size>5000)rateState.delete(rateState.keys().next().value);
+}
 
 function rateLimited(clientId, now) {
   const id = String(clientId || 'unknown');
@@ -50,7 +60,7 @@ export async function handleCoinGeckoProxy({ mint, apiKey, fetchFn = fetch, clie
   if (!apiKey) return { status: 503, body: { ok: false, error: 'backend_not_configured' } };
   if (typeof mint !== 'string' || !MINT_RE.test(mint.trim()))
     return { status: 400, body: { ok: false, error: 'invalid_mint' } };
-  const m = mint.trim();
+  const m = mint.trim(); prune(now);
   if (rateLimited(clientId, now)) return { status: 429, body: { ok: false, error: 'rate_limited' } };
   const hit = cache.get(m);
   if (hit && now - hit.at < CACHE_TTL_MS) return { status: 200, body: { ...hit.body, cached: true } };
@@ -95,7 +105,8 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'GET') return res.status(405).json({ ok: false, error: 'method_not_allowed' });
   const mint = req.query?.mint;
-  const clientId = (req.headers?.['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || 'unknown';
+  const h=req.headers||{}; const first=v=>String(v||'').split(',')[0].trim();
+  const clientId = first(h['x-vercel-forwarded-for']) || first(h['x-real-ip']) || first(h['x-forwarded-for']) || req.socket?.remoteAddress || 'unknown';
   const { status, body } = await handleCoinGeckoProxy({
     mint: Array.isArray(mint) ? mint[0] : mint,
     apiKey: process.env.COINGECKO_API_KEY, // env only — never hardcode, never log

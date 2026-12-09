@@ -1,1 +1,26 @@
-{"$schema":"https://openapi.vercel.sh/vercel.json","functions":{"api/coingecko.js":{"maxDuration":10}},"headers":[{"headers":[{"key":"x-content-type-options","value":"nosniff"},{"key":"cache-control","value":"private, max-age=60"}],"source":"/api/(.*)"}]}
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/coingecko.js": {
+      "maxDuration": 10
+    },
+    "api/guard.js": {
+      "maxDuration": 15
+    }
+  },
+  "headers": [
+    {
+      "headers": [
+        {
+          "key": "x-content-type-options",
+          "value": "nosniff"
+        },
+        {
+          "key": "cache-control",
+          "value": "private, max-age=60"
+        }
+      ],
+      "source": "/api/(.*)"
+    }
+  ]
+}

@@ -1,11 +1,15 @@
 // LongTail Guard core — pure, testable. No funds, no mainnet signing.
 export const MINT_RE=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 export function validMint(m){return typeof m==='string'&&MINT_RE.test(m.trim())}
+// Every external fetch gets a timeout so a hung upstream cannot hang the check.
+export function timeoutSignal(ms=8000){try{return AbortSignal.timeout(ms)}catch{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal}}
+export function withTimeout(opts={},ms=8000){return{...opts,signal:opts.signal||timeoutSignal(ms)}}
 
 // Weighted media / public-interest analysis (CoinGecko public fields, no key).
 // Weights sum to 100. Missing fields score 0 and are flagged unknown — never invented.
 export const MEDIA_WEIGHTS={watchlist:30,sentiment:20,officialLinks:20,categories:15,rankTrending:15};
-export const MEDIA_RISK_WEIGHT=0.20; // media contributes 20% of total risk; market 80%
+export const MEDIA_RISK_WEIGHT=0.20; // media 20%; market 70%; ecosystem heat 10% (renormalised if heat unverified)
+export const MARKET_RISK_WEIGHT=0.70;
 const has=v=>v!==null&&v!==undefined&&v!==''&&!(Array.isArray(v)&&!v.length);
 export function scoreMedia(t={}){
   const m=t.media||t; const unknown=[]; const components=[];
@@ -73,6 +77,8 @@ export function buildWarnings(t={}){
     else add('info','mint-authority-none','No mint authority','Mint authority is renounced/none. Verified on-chain via Solana RPC.','verified');
     if(a.freezeAuthority)add('high','freeze-authority','Freeze authority still active',`Freeze authority ${a.freezeAuthority} can freeze token accounts — a honeypot-like control. Verified on-chain via Solana RPC.`,'verified');
     else add('info','freeze-authority-none','No freeze authority','Freeze authority is renounced/none. Verified on-chain via Solana RPC.','verified');
+    if(a.transferFeePct!==null&&a.transferFeePct!==undefined&&a.transferFeePct>=10)
+      add(a.transferFeePct>=50?'critical':'high','transfer-fee',`Token-2022 transfer fee ${a.transferFeePct}%`,'A very high transfer tax can make selling economically impossible (honeypot-like). Verified on-chain.','verified');
     for(const ext of (a.extensions||[])){
       if(/permanentDelegate|transferHook|defaultAccountState|transferFee/i.test(ext))
         add('high','token2022-extension',`Token-2022 extension: ${ext}`,'This extension can affect transfers/fees/control. Verified on-chain; review before signing.','verified');
@@ -152,16 +158,24 @@ export function buildWarnings(t={}){
 }
 export async function fetchMintAuthorities(mint,fetchFn=fetch){
   try{
-    const res=await fetchFn('https://api.mainnet-beta.solana.com',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getAccountInfo',params:[mint,{encoding:'jsonParsed',commitment:'confirmed'}]})});
+    const res=await fetchFn('https://api.mainnet-beta.solana.com',withTimeout({method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getAccountInfo',params:[mint,{encoding:'jsonParsed',commitment:'confirmed'}]})}));
     if(!res.ok)return{verified:false};
     const d=await res.json(); const v=d.result?.value;
     if(!v)return{verified:true,exists:false,mintAuthority:null,freezeAuthority:null,extensions:[]};
     const info=v.data?.parsed?.info;
     if(!info||!('mintAuthority' in info))return{verified:false};
+    const exts=info.extensions||[];
+    const feeExt=exts.find(e=>/transferFee/i.test(e.extension||''));
+    const feeState=feeExt?.state||{};
+    const bps=v=>{const n=Number(v?.transferFeeBasisPoints??v);return Number.isFinite(n)?n:null};
+    const transferFeeBps=Math.max(bps(feeState.newerTransferFee)??-1,bps(feeState.olderTransferFee)??-1);
     return{verified:true,exists:true,owner:v.owner,mintAuthority:info.mintAuthority??null,
       freezeAuthority:info.freezeAuthority??null,decimals:info.decimals??null,
-      extensions:(info.extensions||[]).map(e=>e.extension).filter(Boolean),source:'Solana public RPC getAccountInfo (jsonParsed)'};
+      extensions:exts.map(e=>e.extension).filter(Boolean),
+      transferFeeBps:transferFeeBps>=0?transferFeeBps:null,
+      transferFeePct:transferFeeBps>=0?transferFeeBps/100:null,
+      source:'Solana public RPC getAccountInfo (jsonParsed)'};
   }catch{return{verified:false}}
 }
 
@@ -180,8 +194,8 @@ export function signal(key,label,source,observedAt,confidence,coverage,valueSumm
 }
 const RPC='https://api.mainnet-beta.solana.com';
 async function rpc(fetchFn,method,params){
-  const res=await fetchFn(RPC,{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+  const res=await fetchFn(RPC,withTimeout({method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})}));
   if(!res.ok)throw new Error('RPC '+res.status);
   const d=await res.json(); if(d.error)throw new Error('RPC error'); return d.result;
 }
@@ -200,7 +214,7 @@ export async function fetchHolderConcentration(mint,fetchFn=fetch){
 export async function fetchPoolData(mint,fetchFn=fetch){
   try{
     const res=await fetchFn(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/${encodeURIComponent(mint)}/pools?page=1`,
-      {headers:{accept:'application/json'}});
+      withTimeout({headers:{accept:'application/json'}}));
     if(!res.ok)return{verified:false};
     const d=await res.json(); const pools=(d.data||[]).map(x=>({...x.attributes,_baseId:x.relationships?.base_token?.data?.id||null})).filter(Boolean);
     if(!pools.length)return{verified:false,poolCount:0};
@@ -221,7 +235,7 @@ export async function fetchSellSimulation(mint,decimals,fetchFn=fetch){
     if(decimals===null||decimals===undefined)return{verified:false,reason:'decimals unknown'};
     const amount=String(10**Number(decimals)); // sell 1 token
     const qs=new URLSearchParams({inputMint:mint,outputMint:'So11111111111111111111111111111111111111112',amount,slippageBps:'100'});
-    const res=await fetchFn(`https://lite-api.jup.ag/swap/v1/quote?${qs}`,{headers:{accept:'application/json'}});
+    const res=await fetchFn(`https://lite-api.jup.ag/swap/v1/quote?${qs}`,withTimeout({headers:{accept:'application/json'}}));
     const d=await res.json().catch(()=>null);
     if(!res.ok||!d||!d.outAmount)return{verified:true,routeFound:false,source:'Jupiter lite quote API',detail:'No sell route quoted for 1 token'};
     return{verified:true,routeFound:true,outAmount:d.outAmount,priceImpactPct:Number(d.priceImpactPct??0),
@@ -239,7 +253,7 @@ export async function fetchDomainAge(homepage,fetchFn=fetch){
     if(!homepage)return{verified:false,reason:'no homepage'};
     const domain=registrableDomain(new URL(homepage).hostname);
     if(!domain||!domain.includes('.'))return{verified:false};
-    const res=await fetchFn(`https://rdap.org/domain/${encodeURIComponent(domain)}`,{headers:{accept:'application/rdap+json'}});
+    const res=await fetchFn(`https://rdap.org/domain/${encodeURIComponent(domain)}`,withTimeout({headers:{accept:'application/rdap+json'}}));
     if(!res.ok)return{verified:false,domain,reason:'RDAP unavailable for this TLD/domain'};
     const d=await res.json();
     const reg=(d.events||[]).find(e=>e.eventAction==='registration')?.eventDate||null;
@@ -282,7 +296,7 @@ export async function fetchEcosystemHeat(tokenCategories,fetchFn=fetch,trendingC
   try{
     let rows=prefetchedRows;
     if(!Array.isArray(rows)){
-      const res=await fetchFn('https://api.coingecko.com/api/v3/coins/categories?order=market_cap_change_24h_desc',{headers:{accept:'application/json'}});
+      const res=await fetchFn('https://api.coingecko.com/api/v3/coins/categories?order=market_cap_change_24h_desc',withTimeout({headers:{accept:'application/json'}}));
       if(!res.ok)return{verified:false};
       rows=await res.json();
     }
@@ -352,45 +366,101 @@ export function scoreToken(t){
   else if(ch>20){risk+=10;reasons.push(`24h move ${t.priceChange24h}% is volatile.`)}
   if((t.poolCount??1)<2){risk+=8;reasons.push('Only one known pool — single point of failure.')}
   if((t.ageDays??999)<7){risk+=12;reasons.push('Pool/token is under 7 days old.')}
+  // Critical on-chain / sellability signals MUST affect score + decision,
+  // not just warnings. A deep-liquidity token with no sell route is BLOCK.
+  let forceBlock=false, forceCaution=false; const criticalSignals=[];
+  const crit=(pts,msg,level)=>{risk+=pts;criticalSignals.push(msg);reasons.push(msg);
+    if(level==='block')forceBlock=true; if(level==='caution')forceCaution=true;};
+  const a=t.authorities;
+  if(a?.verified&&a.exists===false)crit(60,'Mint account not found on-chain — BLOCK.','block');
+  if(a?.verified&&a.freezeAuthority)crit(25,'Freeze authority active — accounts can be frozen; at least CAUTION.','caution');
+  if(a?.verified&&a.mintAuthority)crit(15,'Mint authority active — supply can be inflated; at least CAUTION.','caution');
+  const exts=(a?.extensions||[]).join(' ');
+  if(/permanentDelegate/i.test(exts))crit(50,'Token-2022 permanentDelegate can seize/burn tokens — BLOCK.','block');
+  if(/transferHook/i.test(exts))crit(30,'Token-2022 transferHook can block transfers — at least CAUTION.','caution');
+  if(/defaultAccountState/i.test(exts))crit(20,'Token-2022 defaultAccountState may start accounts frozen — at least CAUTION.','caution');
+  const feePct=a?.transferFeePct;
+  if(feePct!==null&&feePct!==undefined&&feePct>=50)crit(50,`Transfer fee ${feePct}% — selling is economically trapped; BLOCK.`,'block');
+  else if(feePct!==null&&feePct!==undefined&&feePct>=10)crit(30,`Transfer fee ${feePct}% is very high; at least CAUTION.`,'caution');
+  else if(feePct!==null&&feePct!==undefined&&feePct>=2)crit(10,`Transfer fee ${feePct}% noted.`,null);
+  if(t.sellSim?.verified&&t.sellSim.routeFound===false)crit(50,'No Jupiter sell route quoted — BLOCK (honeypot/illiquidity indicator, not confirmed honeypot).','block');
+  else if(t.sellSim?.verified&&t.sellSim.priceImpactPct>25)crit(40,`Sell quote price impact ${t.sellSim.priceImpactPct}% — BLOCK.`,'block');
+  else if(t.sellSim?.verified&&t.sellSim.priceImpactPct>10)crit(20,`Sell quote price impact ${t.sellSim.priceImpactPct}% — at least CAUTION.`,'caution');
+  if(t.holders?.verified&&t.holders.top10Pct>80)crit(35,`Top-10 holders ${t.holders.top10Pct}% — extreme concentration; at least CAUTION.`,'caution');
+  else if(t.holders?.verified&&t.holders.top10Pct>50)crit(20,`Top-10 holders ${t.holders.top10Pct}% — high concentration; at least CAUTION.`,'caution');
+  else if(t.holders?.verified&&t.holders.top10Pct>30)crit(10,`Top-10 holders ${t.holders.top10Pct}% — moderate concentration.`,null);
+  if(t.domain?.verified&&t.domain.ageDays<30)crit(20,`Website domain only ${t.domain.ageDays} days old — at least CAUTION.`,'caution');
+  else if(t.domain?.verified&&t.domain.ageDays<180)crit(8,`Website domain ${t.domain.ageDays} days old.`,null);
+  if(t.pool?.verified&&t.pool.poolAgeDays!==null&&t.pool.poolAgeDays<7)crit(15,'Main pool under 7 days old — at least CAUTION.','caution');
   const marketRisk=Math.min(100,risk);
   const integrity=assessDataIntegrity(t);
   const mediaRaw=scoreMedia(t);
   const media=integrity.mediaScoreCap<mediaRaw.score?{...mediaRaw,score:integrity.mediaScoreCap,risk:100-integrity.mediaScoreCap,label:mediaRaw.label+' (capped: manipulation indicators)'}:mediaRaw;
-  risk=Math.round((1-MEDIA_RISK_WEIGHT)*marketRisk+MEDIA_RISK_WEIGHT*media.risk);
-  reasons.push(`Media analysis ${media.score}/100 (${media.label}, 20% of total risk)${media.unknownFields.length?'; unknown fields scored 0: '+media.unknownFields.join(', '):''}.`);
   const ecosystemHeat=scoreEcosystemHeat(t.ecosystemHeat);
-  if(ecosystemHeat.verified){risk=Math.round((1-HEAT_RISK_WEIGHT)*risk+HEAT_RISK_WEIGHT*ecosystemHeat.score);
+  // Consistent weights: market 70 + media 20 + heat 10 = 100 when heat verified.
+  // Heat unverified: renormalise market/media (77.8/22.2) and say so — never invent heat.
+  let weights;
+  if(ecosystemHeat.verified){weights={market:MARKET_RISK_WEIGHT,media:MEDIA_RISK_WEIGHT,heat:HEAT_RISK_WEIGHT};
+    risk=Math.round(weights.market*marketRisk+weights.media*media.risk+weights.heat*ecosystemHeat.score);
     reasons.push(`Ecosystem heat ${ecosystemHeat.score}/100 (${ecosystemHeat.label}, 10% hype/FOMO context, not safety proof; source ${ecosystemHeat.source}, observed ${ecosystemHeat.observedAt||'unknown'}).`);}
+  else{const tot=MARKET_RISK_WEIGHT+MEDIA_RISK_WEIGHT;
+    weights={market:MARKET_RISK_WEIGHT/tot,media:MEDIA_RISK_WEIGHT/tot,heat:0};
+    risk=Math.round(weights.market*marketRisk+weights.media*media.risk);
+    reasons.push('Ecosystem heat unverified — weights renormalised market 77.8% / media 22.2%, heat not invented.');}
+  reasons.push(`Media analysis ${media.score}/100 (${media.label}, ${(weights.media*100).toFixed(1)}% of total risk)${media.unknownFields.length?'; unknown fields scored 0: '+media.unknownFields.join(', '):''}.`);
+  if(media.unknownFields.length>=4)forceCaution=true;
   let decision=risk>=45?'BLOCK':risk>=25?'CAUTION':'SIGN';
+  if(forceBlock)decision='BLOCK';
+  else if(forceCaution&&decision==='SIGN')decision='CAUTION';
   if(integrity.forceCaution&&decision==='SIGN'){decision='CAUTION';reasons.push('Data integrity: manipulation/conflicts force at least CAUTION — hype is not safety.');}
   reasons.push(`Data confidence ${integrity.confidence}${integrity.downgrades.length?' (downgrades: '+integrity.downgrades.join('; ')+')':''}.`);
   const staleCritical=(t.signals||[]).filter(x=>x.critical&&x.freshness!=='live');
   if(staleCritical.length){decision='BLOCK';reasons.push('Fail-closed: stale/missing risk-critical data ('+staleCritical.map(x=>x.label).join(', ')+').');}
   const capSol=decision==='BLOCK'?0:decision==='CAUTION'?0.25:2;
-  return{decision,risk,marketRisk,media,ecosystemHeat,integrity,capSol,warnings:buildWarnings(t),reasons};
+  return{decision,risk,marketRisk,weights,criticalSignals,media,ecosystemHeat,integrity,capSol,warnings:buildWarnings(t),reasons};
 }
 export function fmt(n){return Number(n||0).toLocaleString('en-US',{maximumFractionDigits:0})}
+export const RECEIPT_TTL_MS=15*60*1000;
 export function receiptPayload({mint,symbol,decision,risk,capSol,source,ts,mediaScore}){
-  return {app:'LongTail Guard',network:'solana-devnet-style (demo, no funds)',mint,symbol:symbol||'?',decision,risk,mediaScore:mediaScore??null,capSol,source,ts:ts||new Date().toISOString()};
+  const issued=ts?new Date(ts):new Date();
+  return {app:'LongTail Guard',network:'solana-devnet-style (demo, no funds)',mint,symbol:symbol||'?',decision,risk,mediaScore:mediaScore??null,capSol,source,
+    ts:issued.toISOString(),expiresAt:new Date(issued.getTime()+RECEIPT_TTL_MS).toISOString(),
+    trust:'ephemeral self-signed demo receipt — proves payload integrity/expiry only, NOT issuer identity; do not trust without a pinned issuer key'};
+}
+export function canonicalJson(v){
+  if(v===null||typeof v!=='object')return JSON.stringify(v);
+  if(Array.isArray(v))return '['+v.map(canonicalJson).join(',')+']';
+  return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonicalJson(v[k])).join(',')+'}';
+}
+async function webCrypto(){
+  if(globalThis.crypto?.subtle)return globalThis.crypto;
+  try{const m=await import('node:crypto');return m.webcrypto}catch{throw new Error('WebCrypto unavailable')}
 }
 export async function sha256Hex(text){
-  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+  const buf=await (await webCrypto()).subtle.digest('SHA-256',new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
 }
 export async function signReceipt(payload){
   // Ephemeral demo key generated in-browser; never stored, never a real wallet.
-  const key=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
-  const canonical=JSON.stringify(payload);
-  const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key.privateKey,new TextEncoder().encode(canonical));
-  const pub=await crypto.subtle.exportKey('jwk',key.publicKey);
+  const subtle=(await webCrypto()).subtle; const key=await subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+  const canonical=canonicalJson(payload);
+  const sig=await subtle.sign({name:'ECDSA',hash:'SHA-256'},key.privateKey,new TextEncoder().encode(canonical));
+  const pub=await subtle.exportKey('jwk',key.publicKey);
   const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
   return {payload,hash:await sha256Hex(canonical),signature:b64(sig),publicKeyJwk:{kty:pub.kty,crv:pub.crv,x:pub.x,y:pub.y},algo:'ECDSA-P256-SHA256 ephemeral demo key'};
 }
-export async function verifyReceipt(r){
-  const key=await crypto.subtle.importKey('jwk',r.publicKeyJwk,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
-  const sig=Uint8Array.from(atob(r.signature),c=>c.charCodeAt(0));
-  const ok=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,sig,new TextEncoder().encode(JSON.stringify(r.payload)));
-  return ok && (await sha256Hex(JSON.stringify(r.payload)))===r.hash;
+export async function verifyReceipt(r,now=Date.now()){
+  try{
+    if(!r?.payload||!r.signature||!r.publicKeyJwk)return false;
+    const exp=r.payload.expiresAt?new Date(r.payload.expiresAt).getTime():null;
+    if(!exp||!Number.isFinite(exp)||now>exp)return false; // expired / no expiry = invalid
+    const subtle=(await webCrypto()).subtle;
+    const key=await subtle.importKey('jwk',r.publicKeyJwk,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+    const sig=Uint8Array.from(atob(r.signature),c=>c.charCodeAt(0));
+    const canonical=canonicalJson(r.payload);
+    const ok=await subtle.verify({name:'ECDSA',hash:'SHA-256'},key,sig,new TextEncoder().encode(canonical));
+    return ok && (await sha256Hex(canonical))===r.hash;
+  }catch{return false}
 }
 // Demo presets — labelled demo data, used when user picks a preset or API is unreachable.
 export const PRESETS={
@@ -406,14 +476,14 @@ export async function fetchCoinGecko(mint,fetchFn=fetch,opts={}){
   let d=null, prefetchedTrending=null, prefetchedCategories=null, viaBackend=false;
   if(opts.backendUrl){
     try{
-      const br=await fetchFn(`${String(opts.backendUrl).replace(/\/$/,'')}/api/coingecko?mint=${encodeURIComponent(mint)}`,{headers:{accept:'application/json'}});
+      const br=await fetchFn(`${String(opts.backendUrl).replace(/\/$/,'')}/api/coingecko?mint=${encodeURIComponent(mint)}`,withTimeout({headers:{accept:'application/json'}}));
       if(br.ok){const bundle=await br.json();
         if(bundle&&bundle.ok&&bundle.coin&&bundle.coin.id){d=bundle.coin;prefetchedTrending=bundle.trending||null;prefetchedCategories=bundle.categories||null;viaBackend=true;}}
     }catch{/* fall through to public fallback */}
   }
   if(!d){
     const url=`https://api.coingecko.com/api/v3/coins/solana/contract/${encodeURIComponent(mint)}`;
-    const res=await fetchFn(url,{headers:{accept:'application/json'}});
+    const res=await fetchFn(url,withTimeout({headers:{accept:'application/json'}}));
     if(!res.ok) throw new Error('CoinGecko '+res.status);
     d=await res.json();
   }
@@ -424,7 +494,7 @@ export async function fetchCoinGecko(mint,fetchFn=fetch,opts={}){
   const applyTrending=td=>{const hit=(td?.coins||[]).find(c=>c.item&&c.item.id===d.id);
     if(hit)trendingRank=hit.item.score??null; trendingCategories=(td?.categories||[]).map(c=>c.name).filter(Boolean);};
   if(prefetchedTrending)applyTrending(prefetchedTrending);
-  else try{const tr=await fetchFn('https://api.coingecko.com/api/v3/search/trending',{headers:{accept:'application/json'}});
+  else try{const tr=await fetchFn('https://api.coingecko.com/api/v3/search/trending',withTimeout({headers:{accept:'application/json'}}));
     if(tr.ok)applyTrending(await tr.json());}catch{/* unknown */}
   const token={known:true,mint,symbol:(d.symbol||'').toUpperCase(),name:d.name,priceUsd:md.current_price?.usd,
     marketCap:md.market_cap?.usd,volume24h:md.total_volume?.usd,
