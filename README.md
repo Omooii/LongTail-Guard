@@ -19,7 +19,7 @@ token mint, not a wallet address. **No wallet connect needed.**
    authority) → live CoinGecko data → risk score → expected ✅ SAFE TO SIGN
    when live signals are clean → signed receipt → **Verify receipt** ✅.
    Live data can still downgrade any preset — the guard never guarantees SIGN.
-2. Tap **USDC: regulated / active authority** → expected ⚠️ CAUTION: Circle's
+2. Tap **Caution: USDC (active auth)** (regulated / active authority) → expected ⚠️ CAUTION: Circle's
    USDC legitimately keeps active mint + freeze authority, so the guard caps
    it instead of calling it SAFE TO SIGN. Holder concentration and RDAP
    domain age may show unverified on very large tokens (public RPC/RDAP
@@ -98,7 +98,7 @@ heat can never unblock an unknown token. Source + observed timestamp shown;
 CoinGecko's Solana Ecosystem category currently returns null market data, so
 Solana Meme/Meme categories are used and the null is labelled, never invented.
 
-Tests: `npm test` (Node built-in runner, 66 tests incl. proxy key-safety and UI mint-vs-wallet wording).
+Tests: `npm test` (Node built-in runner, 67 tests incl. proxy key-safety and UI mint-vs-wallet wording).
 
 Data integrity principle: accurate, clean, unmanipulated data only.
 CoinGecko is cross-checked against GeckoTerminal pool volume/reserve/price,
@@ -138,7 +138,7 @@ as safety — and repeated manipulation/conflicts force at least CAUTION.
 - Remaining fixes (9 Dec 2026): Pages backend URL now defaults to the live
   https://tail-guard.vercel.app (Analyst active); Solana RPC endpoint
   fallbacks with 429/timeout fall-through; /api/guard rate-limited even
-  without an API key. Tests 66/66.
+  without an API key. Tests 67/67.
 - Still honest limits: receipt is ECDSA P-256 demo, not Ed25519/devnet Memo;
   cache/rate state is per-instance in-memory (not durable/shared); if ALL
   public RPC endpoints fail, authority/holder signals are unverified and

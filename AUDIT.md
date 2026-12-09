@@ -21,7 +21,7 @@
   null values are not invented.
 - Data integrity: conflicts/manipulation/stale/proxy downgrade confidence;
   manipulation caps media score (hype != safety); provenance per signal.
-- Tests 66/66 (incl. proxy: no-key 503, invalid mint 400, key header-only
+- Tests 67/67 (incl. proxy: no-key 503, invalid mint 400, key header-only
   never in response/errors, cache, rate limit, CORS allowlist, frontend
   backend use + public fallback): mint validation, sign/block paths, unknown fail-closed, volatility,
   receipt sign/verify + tamper rejection, CoinGecko mapping + error path, media
@@ -36,7 +36,7 @@
 - External audit 9 Dec verified/fixed: critical-signal BLOCK/CAUTION forcing,
   70/20/10 weights, receipt expiry/canonical/trust limit, fetch timeouts,
   proxy IP/eviction, /api/guard agent endpoint, ?mint= + copy/export; CI workflow local only, push blocked 403.
-  Tests 66/66 after remaining fixes: Pages backend URL set to live Vercel
+  Tests 67/67 after remaining fixes: Pages backend URL set to live Vercel
   origin, Solana RPC fallbacks (mainnet-beta -> PublicNode -> mainnet,
   5s timeout, 429/error fall-through), /api/guard rate-limited in no-key
   mode too. Remaining honest limits: no Ed25519/devnet memo; cache/rate

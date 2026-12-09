@@ -40,7 +40,7 @@
 - Audit fixes: critical on-chain/sell signals force BLOCK/CAUTION, weights
   70/20/10, receipt expiry + honest self-signed trust limit, 8s fetch
   timeouts, AI-agent GET /api/guard JSON endpoint, ?mint= deep link,
-  copy/export receipt, CI workflow local only (403 on push), tests 66/66.
+  copy/export receipt, CI workflow local only (403 on push), tests 67/67.
   Remaining fixes: Pages defaults to live Vercel backend, Solana RPC
   fallbacks with 429/timeout fall-through, /api/guard rate-limited even
   without API key; cache/rate state honestly per-instance in-memory.
