@@ -20,8 +20,19 @@ AI Agents / Trading track fit. Solo builder: Tatang (AbiTatang).
 3. Tap **Unknown mint** → fail-closed block. Paste any real mint to check it live.
 
 ## How CoinGecko is used (core, not decoration)
-- `GET https://api.coingecko.com/api/v3/coins/solana/contract/{mint}` (public,
-  no key for the demo; `.env.example` shows where an Analyst key would go).
+- Public demo: `GET https://api.coingecko.com/api/v3/coins/solana/contract/{mint}`
+  (no key). Optional secure backend: `api/coingecko.js` (Vercel serverless)
+  calls `https://pro-api.coingecko.com/api/v3` with the Analyst key sent
+  server-side only as the `x-cg-pro-api-key` header. The key lives ONLY in
+  the Vercel environment variable `COINGECKO_API_KEY` (Project Settings ->
+  Environment Variables) — never in this repo, never in chat, never returned
+  to the browser. Proxy guards: mint validation, 30 req/min/client rate
+  limit, 60s per-mint cache (+5min trending/categories), CORS allowlist
+  (`ALLOWED_ORIGINS`, default `https://omooii.github.io`), generic errors
+  (upstream body/key never echoed), fail-closed 503 when unconfigured.
+  Frontend uses the backend when served from Vercel (same-origin) or when
+  `window.LONGTAIL_BACKEND_URL` points at the Vercel deployment; any backend
+  failure falls back to the public API, labelled as public in the UI.
 - Price, market cap, 24h volume and 24h change drive market risk (80% of total).
 - **Weighted media analysis (20% of total risk)**, public fields only, no key:
   watchlist/public interest 30, community sentiment votes 20, official
@@ -67,7 +78,7 @@ heat can never unblock an unknown token. Source + observed timestamp shown;
 CoinGecko's Solana Ecosystem category currently returns null market data, so
 Solana Meme/Meme categories are used and the null is labelled, never invented.
 
-Tests: `npm test` (Node built-in runner, 40 tests).
+Tests: `npm test` (Node built-in runner, 49 tests incl. proxy key-safety).
 
 Data integrity principle: accurate, clean, unmanipulated data only.
 CoinGecko is cross-checked against GeckoTerminal pool volume/reserve/price,

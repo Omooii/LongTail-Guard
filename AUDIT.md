@@ -21,6 +21,13 @@
   null values are not invented.
 - Data integrity: conflicts/manipulation/stale/proxy downgrade confidence;
   manipulation caps media score (hype != safety); provenance per signal.
-- Tests 40/40: mint validation, sign/block paths, unknown fail-closed, volatility,
+- Tests 49/49 (incl. proxy: no-key 503, invalid mint 400, key header-only
+  never in response/errors, cache, rate limit, CORS allowlist, frontend
+  backend use + public fallback): mint validation, sign/block paths, unknown fail-closed, volatility,
   receipt sign/verify + tamper rejection, CoinGecko mapping + error path, media
   weights/strong/weak/missing/trending, warning-before-input UI order.
+- Backend proxy (api/coingecko.js): COINGECKO_API_KEY read from env only,
+  sent as x-cg-pro-api-key header server-side to pro-api.coingecko.com;
+  never logged/returned/echoed; generic upstream errors; .env gitignored,
+  .env.example placeholder only. Deploying it + entering the key in Vercel
+  is Tatang's manual step; until then the public demo runs keyless.

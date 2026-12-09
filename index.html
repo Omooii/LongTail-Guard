@@ -35,6 +35,10 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;b
 </main>
 <script type="module">
 import {validMint,scoreToken,receiptPayload,signReceipt,verifyReceipt,PRESETS,fetchCoinGecko,fmt} from './guard.js';
+// Optional secure backend (Vercel /api/coingecko, key server-side only).
+// Same-origin when this page itself is served from Vercel; on GitHub Pages set
+// window.LONGTAIL_BACKEND_URL to the Vercel deployment URL. Empty = public API.
+const BACKEND_URL=window.LONGTAIL_BACKEND_URL??(location.hostname.endsWith('.vercel.app')?location.origin:'');
 const $=id=>document.getElementById(id);const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); let lastReceipt=null, presetDemo=null;
 document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{const p=PRESETS[b.dataset.preset];$('mint').value=p.mint;presetDemo=p.demo||null;$('run').click();});
 $('mint').addEventListener('input',()=>presetDemo=null);
@@ -44,7 +48,7 @@ $('run').onclick=async()=>{
   $('status').textContent='Fetching CoinGecko data…';
   let token,source;
   if(presetDemo){token=presetDemo;source='Labelled demo scenario (thin pool)';}
-  else{try{token=await fetchCoinGecko(mint);source=token.source;}
+  else{try{token=await fetchCoinGecko(mint,fetch,{backendUrl:BACKEND_URL});source=token.source;}
     catch(e){token={known:false};source='CoinGecko lookup failed / token unknown — fail-closed block';}}
   const s=scoreToken(token);
   const cls=s.decision==='SIGN'?'sign':s.decision==='BLOCK'?'block':'caution';

@@ -6,7 +6,12 @@
 - Video: https://youtube.com/shorts/xP66Y5hmwgM
 - Built during hackathon: entire app built 9 Dec 2026 after Tatang approved
   the sign-or-block action; no prior code reused.
-- CoinGecko: public API /coins/solana/contract/{mint} + /search/trending.
+- CoinGecko: public API /coins/solana/contract/{mint} + /search/trending;
+  optional secure Vercel backend proxy (api/coingecko.js) for Analyst data:
+  key only in COINGECKO_API_KEY env, sent server-side as x-cg-pro-api-key to
+  pro-api.coingecko.com, mint validation + rate limit + cache + CORS
+  allowlist + fail-closed, never exposed to browser/repo; frontend falls
+  back to public API labelled as such.
   Prominent token risk warning first; total risk = 80% market + 20% weighted
   media analysis (watchlist 30, sentiment 20, official links/social/dev 20,
   categories 15, rank/trending 15; missing = 0/unknown, unknown token blocked);
