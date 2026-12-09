@@ -4,6 +4,25 @@ export function validMint(m){return typeof m==='string'&&MINT_RE.test(m.trim())}
 // Every external fetch gets a timeout so a hung upstream cannot hang the check.
 export function timeoutSignal(ms=8000){try{return AbortSignal.timeout(ms)}catch{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal}}
 export function withTimeout(opts={},ms=8000){return{...opts,signal:opts.signal||timeoutSignal(ms)}}
+// Public Solana RPC endpoints tried in order. A 429/5xx/timeout/network or
+// JSON-RPC error on one endpoint falls through to the next, so a single
+// rate-limited public RPC does not false-BLOCK a healthy token. All are
+// read-only public endpoints; no key. Fail-closed only if ALL fail.
+export const SOLANA_RPC_ENDPOINTS=['https://api.mainnet-beta.solana.com','https://solana-rpc.publicnode.com','https://api.mainnet.solana.com'];
+export async function rpcCall(fetchFn,method,params,endpoints=SOLANA_RPC_ENDPOINTS){
+  let lastErr;
+  for(const url of endpoints){
+    try{
+      const res=await fetchFn(url,withTimeout({method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})},5000));
+      if(!res.ok){lastErr=new Error('RPC '+res.status+' @ '+url);continue}
+      const d=await res.json();
+      if(d.error){lastErr=new Error('RPC error @ '+url);continue}
+      return{result:d.result,endpoint:url};
+    }catch(e){lastErr=e;continue}
+  }
+  throw lastErr||new Error('all Solana RPC endpoints failed');
+}
 
 // Weighted media / public-interest analysis (CoinGecko public fields, no key).
 // Weights sum to 100. Missing fields score 0 and are flagged unknown — never invented.
@@ -158,10 +177,8 @@ export function buildWarnings(t={}){
 }
 export async function fetchMintAuthorities(mint,fetchFn=fetch){
   try{
-    const res=await fetchFn('https://api.mainnet-beta.solana.com',withTimeout({method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getAccountInfo',params:[mint,{encoding:'jsonParsed',commitment:'confirmed'}]})}));
-    if(!res.ok)return{verified:false};
-    const d=await res.json(); const v=d.result?.value;
+    const {result,endpoint}=await rpcCall(fetchFn,'getAccountInfo',[mint,{encoding:'jsonParsed',commitment:'confirmed'}]);
+    const v=result?.value;
     if(!v)return{verified:true,exists:false,mintAuthority:null,freezeAuthority:null,extensions:[]};
     const info=v.data?.parsed?.info;
     if(!info||!('mintAuthority' in info))return{verified:false};
@@ -175,7 +192,7 @@ export async function fetchMintAuthorities(mint,fetchFn=fetch){
       extensions:exts.map(e=>e.extension).filter(Boolean),
       transferFeeBps:transferFeeBps>=0?transferFeeBps:null,
       transferFeePct:transferFeeBps>=0?transferFeeBps/100:null,
-      source:'Solana public RPC getAccountInfo (jsonParsed)'};
+      source:'Solana public RPC getAccountInfo (jsonParsed) via '+endpoint,rpcEndpoint:endpoint};
   }catch{return{verified:false}}
 }
 
@@ -192,13 +209,7 @@ export function signal(key,label,source,observedAt,confidence,coverage,valueSumm
   const freshness=freshnessOf(observedAt);
   return{key,label,source,observedAt:observedAt||null,fetchedAt:new Date().toISOString(),freshness,confidence,coverage,valueSummary,critical};
 }
-const RPC='https://api.mainnet-beta.solana.com';
-async function rpc(fetchFn,method,params){
-  const res=await fetchFn(RPC,withTimeout({method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})}));
-  if(!res.ok)throw new Error('RPC '+res.status);
-  const d=await res.json(); if(d.error)throw new Error('RPC error'); return d.result;
-}
+async function rpc(fetchFn,method,params){return (await rpcCall(fetchFn,method,params)).result}
 export async function fetchHolderConcentration(mint,fetchFn=fetch){
   try{
     const [largest,supply]=await Promise.all([

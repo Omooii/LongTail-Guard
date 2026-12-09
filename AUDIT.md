@@ -21,7 +21,7 @@
   null values are not invented.
 - Data integrity: conflicts/manipulation/stale/proxy downgrade confidence;
   manipulation caps media score (hype != safety); provenance per signal.
-- Tests 61/61 (incl. proxy: no-key 503, invalid mint 400, key header-only
+- Tests 65/65 (incl. proxy: no-key 503, invalid mint 400, key header-only
   never in response/errors, cache, rate limit, CORS allowlist, frontend
   backend use + public fallback): mint validation, sign/block paths, unknown fail-closed, volatility,
   receipt sign/verify + tamper rejection, CoinGecko mapping + error path, media
@@ -29,11 +29,16 @@
 - Backend proxy (api/coingecko.js): COINGECKO_API_KEY read from env only,
   sent as x-cg-pro-api-key header server-side to pro-api.coingecko.com;
   never logged/returned/echoed; generic upstream errors; .env gitignored,
-  .env.example placeholder only. Deploying it + entering the key in Vercel
-  is Tatang's manual step; until then the public demo runs keyless.
+  .env.example placeholder only. Deployed live at https://tail-guard.vercel.app
+  with Analyst key active server-side (verified via /api/guard source label);
+  GitHub Pages defaults LONGTAIL_BACKEND_URL to that origin.
 
 - External audit 9 Dec verified/fixed: critical-signal BLOCK/CAUTION forcing,
   70/20/10 weights, receipt expiry/canonical/trust limit, fetch timeouts,
   proxy IP/eviction, /api/guard agent endpoint, ?mint= + copy/export; CI workflow local only, push blocked 403.
-  Tests 61/61. Remaining: backend deploy + key entry (Tatang), Pages backend
-  URL unset, no Ed25519/devnet memo, per-instance cache not durable.
+  Tests 65/65 after remaining fixes: Pages backend URL set to live Vercel
+  origin, Solana RPC fallbacks (mainnet-beta -> PublicNode -> mainnet,
+  5s timeout, 429/error fall-through), /api/guard rate-limited in no-key
+  mode too. Remaining honest limits: no Ed25519/devnet memo; cache/rate
+  Map is per-serverless-instance in-memory (resets on cold start, not
+  shared across workers, not durable); CI workflow push still 403.

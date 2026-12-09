@@ -3,10 +3,14 @@
 // Uses Analyst data via the secure proxy core when COINGECKO_API_KEY is set
 // (key server-side only, never returned); otherwise public CoinGecko data.
 import { validMint, fetchCoinGecko, scoreToken, receiptPayload } from '../guard.js';
-import { handleCoinGeckoProxy, corsHeaders } from './coingecko.js';
+import { handleCoinGeckoProxy, corsHeaders, rateLimited } from './coingecko.js';
 
-export async function handleGuard({ mint, apiKey, fetchFn = fetch, clientId = 'unknown' } = {}) {
+export async function handleGuard({ mint, apiKey, fetchFn = fetch, clientId = 'unknown', now = Date.now() } = {}) {
   if (!validMint(mint || '')) return { status: 400, body: { ok: false, error: 'invalid_mint', decision: 'BLOCK', capSol: 0 } };
+  // Rate-limit in ALL modes, including no-API-key public mode (previously the
+  // public path bypassed the proxy limiter entirely). Per-instance best-effort.
+  if (!apiKey && rateLimited(clientId, now))
+    return { status: 429, body: { ok: false, error: 'rate_limited', decision: 'BLOCK', capSol: 0 } };
   const m = mint.trim();
   let backendUrl = '';
   let fn = fetchFn;

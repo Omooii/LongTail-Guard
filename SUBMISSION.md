@@ -1,7 +1,7 @@
 # Long Tail submission package — LongTail Guard
 - Title: LongTail Guard — Sign or Block
 - Track fit: AI Agents (also Trading and Financial Markets)
-- Live demo: https://omooii.github.io/LongTail-Guard/
+- Live demo: https://omooii.github.io/LongTail-Guard/ (backend https://tail-guard.vercel.app, Analyst active; agent endpoint GET https://tail-guard.vercel.app/api/guard?mint=<mint>)
 - Repo: https://github.com/Omooii/LongTail-Guard
 - Video: https://youtube.com/shorts/xP66Y5hmwgM
 - Built during hackathon: entire app built 9 Dec 2026 after Tatang approved
@@ -40,4 +40,7 @@
 - Audit fixes: critical on-chain/sell signals force BLOCK/CAUTION, weights
   70/20/10, receipt expiry + honest self-signed trust limit, 8s fetch
   timeouts, AI-agent GET /api/guard JSON endpoint, ?mint= deep link,
-  copy/export receipt, CI workflow local only (403 on push), tests 61/61.
+  copy/export receipt, CI workflow local only (403 on push), tests 65/65.
+  Remaining fixes: Pages defaults to live Vercel backend, Solana RPC
+  fallbacks with 429/timeout fall-through, /api/guard rate-limited even
+  without API key; cache/rate state honestly per-instance in-memory.

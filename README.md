@@ -22,8 +22,10 @@ token mint, not a wallet address. **No wallet connect needed.**
 3. Tap **Unknown mint** → fail-closed block. Paste any real mint to check it live.
 
 ## How CoinGecko is used (core, not decoration)
-- Public demo: `GET https://api.coingecko.com/api/v3/coins/solana/contract/{mint}`
-  (no key). Optional secure backend: `api/coingecko.js` (Vercel serverless)
+- Live backend: https://tail-guard.vercel.app (Vercel, Analyst key active
+  server-side). GitHub Pages demo defaults `LONGTAIL_BACKEND_URL` to that
+  origin; public API `GET https://api.coingecko.com/api/v3/coins/solana/contract/{mint}`
+  is the labelled fallback. Secure backend: `api/coingecko.js` (Vercel serverless)
   calls `https://pro-api.coingecko.com/api/v3` with the Analyst key sent
   server-side only as the `x-cg-pro-api-key` header. The key lives ONLY in
   the Vercel environment variable `COINGECKO_API_KEY` (Project Settings ->
@@ -32,9 +34,18 @@ token mint, not a wallet address. **No wallet connect needed.**
   limit, 60s per-mint cache (+5min trending/categories), CORS allowlist
   (`ALLOWED_ORIGINS`, default `https://omooii.github.io`), generic errors
   (upstream body/key never echoed), fail-closed 503 when unconfigured.
-  Frontend uses the backend when served from Vercel (same-origin) or when
-  `window.LONGTAIL_BACKEND_URL` points at the Vercel deployment; any backend
-  failure falls back to the public API, labelled as public in the UI.
+  Frontend uses the backend same-origin on Vercel and defaults to
+  https://tail-guard.vercel.app on GitHub Pages/other hosts
+  (`window.LONGTAIL_BACKEND_URL` overrides); any backend failure falls back
+  to the public API, labelled as public in the UI. `/api/guard` is
+  rate-limited (30/min/client) in ALL modes, including no-key public mode.
+  Cache/rate-limit state is an in-memory Map PER serverless instance: it
+  resets on cold start and is not shared across Vercel workers — best-effort
+  abuse damping only, NOT a durable/global limit (needs Redis/KV for that).
+  Solana RPC reads try public endpoints in order
+  (api.mainnet-beta.solana.com -> solana-rpc.publicnode.com ->
+  api.mainnet.solana.com), 5s timeout each; 429/5xx/network/JSON-RPC errors
+  fall through to the next endpoint, fail-closed only if all fail.
 - Price, market cap, 24h volume and 24h change drive market risk (70% of total).
 - **Weighted media analysis (20% of total risk)**, public fields only, no key:
   watchlist/public interest 30, community sentiment votes 20, official
@@ -80,7 +91,7 @@ heat can never unblock an unknown token. Source + observed timestamp shown;
 CoinGecko's Solana Ecosystem category currently returns null market data, so
 Solana Meme/Meme categories are used and the null is labelled, never invented.
 
-Tests: `npm test` (Node built-in runner, 61 tests incl. proxy key-safety and UI mint-vs-wallet wording).
+Tests: `npm test` (Node built-in runner, 65 tests incl. proxy key-safety and UI mint-vs-wallet wording).
 
 Data integrity principle: accurate, clean, unmanipulated data only.
 CoinGecko is cross-checked against GeckoTerminal pool volume/reserve/price,
@@ -117,7 +128,11 @@ as safety — and repeated manipulation/conflicts force at least CAUTION.
 - Proxy: Vercel IP headers preferred over spoofable x-forwarded-for; in-memory
   cache/rate state pruned + capped (still per-instance best-effort, not durable).
 - CI workflow prepared locally (Node 18/20/22) but NOT pushed: GitHub App returned 403 for workflow files.
-- Still honest limits: GitHub Pages demo uses public API until
-  `LONGTAIL_BACKEND_URL` points at the Vercel deployment; receipt is ECDSA
-  P-256 demo, not Ed25519/devnet Memo; public RPC rate limits can still
-  fail-closed BLOCK (by design, labelled stale/missing).
+- Remaining fixes (9 Dec 2026): Pages backend URL now defaults to the live
+  https://tail-guard.vercel.app (Analyst active); Solana RPC endpoint
+  fallbacks with 429/timeout fall-through; /api/guard rate-limited even
+  without an API key. Tests 65/65.
+- Still honest limits: receipt is ECDSA P-256 demo, not Ed25519/devnet Memo;
+  cache/rate state is per-instance in-memory (not durable/shared); if ALL
+  public RPC endpoints fail, authority/holder signals are unverified and
+  critical-signal fail-closed BLOCK applies (labelled stale/missing).

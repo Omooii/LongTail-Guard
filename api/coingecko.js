@@ -28,7 +28,11 @@ function prune(now){
   while(rateState.size>5000)rateState.delete(rateState.keys().next().value);
 }
 
-function rateLimited(clientId, now) {
+// Exported so /api/guard is rate-limited even in no-API-key (public) mode.
+// NOTE: this Map is per serverless instance only — it resets on cold start
+// and is NOT shared across Vercel workers. Best-effort abuse damping, not a
+// durable/global limit; a shared store (Redis/KV) would be needed for that.
+export function rateLimited(clientId, now = Date.now()) { prune(now);
   const id = String(clientId || 'unknown');
   let s = rateState.get(id);
   if (!s || now - s.windowStart >= RATE_WINDOW_MS) { s = { windowStart: now, count: 0 }; rateState.set(id, s); }
