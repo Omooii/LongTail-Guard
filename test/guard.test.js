@@ -99,3 +99,18 @@ test('fetchEcosystemHeat parses categories, solana ecosystem null honest',async(
 test('coingecko fetch includes heat signal with source/time',async()=>{const t=await fetchCoinGecko(PRESETS.healthy.mint,fullStub());
  assert.equal(t.ecosystemHeat.verified,true);const sig=t.signals.find(x=>x.key==='ecosystem-heat');assert.ok(sig&&sig.observedAt&&sig.source);
  assert.equal(scoreToken(t).decision,'SIGN')});
+import {assessDataIntegrity} from '../guard.js';
+test('integrity: clean data high confidence',()=>{const i=assessDataIntegrity({known:true,marketCap:6e10,volume24h:2e8,media:strongMedia,signals:[signal('market','Market','CoinGecko',new Date().toISOString(),'medium','agg','x',true)]});
+ assert.equal(i.confidence,'high');assert.equal(i.mediaScoreCap,100)});
+test('integrity: manipulation caps media, hype not safety',()=>{const t={known:true,liquidityUsd:5e8,volume24h:3e8,marketCap:1e8,priceChange24h:5,poolCount:5,ageDays:900,
+ media:{watchlistUsers:50,sentimentUpPct:95,categories:['Meme','Solana Meme','x'],marketCapRank:10,trendingRank:0,links:{}}};
+ const i=assessDataIntegrity(t);assert.ok(i.manipulationIndicators.length>=2);assert.equal(i.mediaScoreCap,40);assert.equal(i.confidence,'low');
+ const s=scoreToken(t);assert.ok(s.media.score<=40);assert.notEqual(s.decision,'SIGN')});
+test('integrity: cross-source conflicts downgrade',()=>{const i=assessDataIntegrity({known:true,mint:'M1',priceUsd:1,marketCap:1e6,volume24h:1e5,media:strongMedia,
+ pool:{verified:true,volume24h:5e5,reserveUsd:2e6,baseMint:'M1',baseTokenPriceUsd:2},holders:{verified:true,top1Pct:60,top10Pct:50}});
+ assert.ok(i.conflicts.length>=3,i.conflicts.join());assert.equal(i.confidence,'low');assert.ok(i.forceCaution)});
+test('integrity: stale signals downgrade, provenance shown',()=>{const i=assessDataIntegrity({known:true,marketCap:1e9,volume24h:1e6,media:strongMedia,
+ signals:[signal('pool','Pool','GeckoTerminal',null,'low','top pools','unverified',true)]});
+ assert.notEqual(i.confidence,'high');assert.equal(i.provenance[0].source,'GeckoTerminal')});
+test('integrity warnings in buildWarnings',()=>{const w=buildWarnings(PRESETS.risky.demo);
+ assert.ok(w.some(x=>x.code==='data-manipulation'));assert.ok(w.some(x=>x.code==='data-confidence'))});

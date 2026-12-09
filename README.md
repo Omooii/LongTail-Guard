@@ -67,7 +67,16 @@ heat can never unblock an unknown token. Source + observed timestamp shown;
 CoinGecko's Solana Ecosystem category currently returns null market data, so
 Solana Meme/Meme categories are used and the null is labelled, never invented.
 
-Tests: `npm test` (Node built-in runner, 35 tests).
+Tests: `npm test` (Node built-in runner, 40 tests).
+
+Data integrity principle: accurate, clean, unmanipulated data only.
+CoinGecko is cross-checked against GeckoTerminal pool volume/reserve/price,
+Jupiter sell quote, Solana RPC holders/authority, and RDAP domain age.
+Conflicts, manipulation indicators (fake sentiment/trending, wash-volume),
+stale/missing signals, and proxy liquidity downgrade the shown data
+confidence (high/medium/low) with provenance/freshness per signal.
+Manipulation indicators cap the media score at 40 — social hype never counts
+as safety — and repeated manipulation/conflicts force at least CAUTION.
 
 ## Honest status
 - Repo: https://github.com/Omooii/LongTail-Guard

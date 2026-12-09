@@ -19,6 +19,8 @@
 - Ecosystem heat: public CoinGecko categories/trending only, 10% hype context,
   never safety proof, unverified when unavailable; Solana Ecosystem category
   null values are not invented.
-- Tests 35/35: mint validation, sign/block paths, unknown fail-closed, volatility,
+- Data integrity: conflicts/manipulation/stale/proxy downgrade confidence;
+  manipulation caps media score (hype != safety); provenance per signal.
+- Tests 40/40: mint validation, sign/block paths, unknown fail-closed, volatility,
   receipt sign/verify + tamper rejection, CoinGecko mapping + error path, media
   weights/strong/weak/missing/trending, warning-before-input UI order.

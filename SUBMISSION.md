@@ -21,6 +21,9 @@
   trending, weights 35/20/20/25, 10% of total risk as hype/FOMO context (not
   safety proof, cannot unblock unknown), source/time labelled; Solana
   Ecosystem category null data on CoinGecko labelled honestly.
+- Data integrity: cross-source checks (CoinGecko vs GeckoTerminal vs Jupiter
+  vs Solana RPC vs RDAP), conflicts/manipulation/stale downgrade confidence,
+  media capped at 40 on manipulation indicators — hype is not safety.
 - Explicit warnings: website/domain, honeypot indicators (not confirmed,
   sellability untested), mint/freeze authority via Solana RPC when verifiable,
   thin liquidity, unknown token; each labelled verified/indicator/unverified.

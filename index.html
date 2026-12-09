@@ -20,7 +20,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;b
 <h1>🛡️ LongTail Guard</h1>
 <p class="sub"><b>Sign or block.</b> Paste a Solana mint. CoinGecko market + media data scores the risk first — a healthy token earns a signed guard receipt, a risky token is <b>blocked before signing</b>. Demo receipt only: ephemeral key, no real funds, no mainnet signing.</p>
 <div class="warn" role="alert"><h2>🚨 TOKEN RISK WARNING — read before you sign</h2>
-<p>Thin liquidity, unknown mints, fake website/domain, honeypot indicators, active mint/freeze authority, holder concentration, young pool, failed sell simulation, fake media, sudden liquidity drop, stale data, overheated Solana/memecoin hype, and weak media footprint can mean a token is unsafe or a scam. This guard checks market risk <b>plus weighted media analysis</b> first and <b>blocks before signing</b> when risk is high. Unknown token = blocked. Demo only, no real funds.</p></div>
+<p>Thin liquidity, unknown mints, fake website/domain, honeypot indicators, active mint/freeze authority, holder concentration, young pool, failed sell simulation, fake media, sudden liquidity drop, stale data, overheated Solana/memecoin hype, manipulated/inconsistent data, and weak media footprint can mean a token is unsafe or a scam. This guard checks market risk <b>plus weighted media analysis</b> first and <b>blocks before signing</b> when risk is high. Unknown token = blocked. Demo only, no real funds.</p></div>
 <div class="card"><label for="mint">Solana token mint</label>
 <input id="mint" placeholder="Paste mint address…" autocomplete="off" spellcheck="false">
 <div class="presets">
@@ -64,6 +64,11 @@ $('run').onclick=async()=>{
   <h3>Solana ecosystem heat / memecoin trend (hype context, not safety proof)</h3>
   <p>${s.ecosystemHeat?.verified?`Heat <b>${s.ecosystemHeat.score}/100</b> (${esc(s.ecosystemHeat.label)}), 10% of total risk. Source: ${esc(s.ecosystemHeat.source)} · observed ${esc(s.ecosystemHeat.observedAt||'unknown')}.`:'Ecosystem heat unverified — CoinGecko category data unavailable, not assumed cold or safe.'}</p>
   <table><tr><th>Component</th><th>Score / weight</th><th>Evidence</th></tr>${heatRows||'<tr><td colspan="3">Unverified</td></tr>'}</table>
+  <h3>Data integrity — clean, unmanipulated data only</h3>
+  <p>Confidence: <b>${esc(s.integrity?.confidence||'unknown')}</b>. Cross-checked CoinGecko vs GeckoTerminal pool vs Jupiter quote vs Solana RPC vs RDAP. Social hype never counts as safety.</p>
+  ${(s.integrity?.conflicts?.length?`<p><b>Conflicts:</b></p><ul>${s.integrity.conflicts.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:'<p>No cross-source conflicts detected in checked data.</p>')}
+  ${(s.integrity?.manipulationIndicators?.length?`<p><b>Manipulation indicators:</b> ${esc(s.integrity.manipulationIndicators.join(', '))} — media score capped at ${s.integrity.mediaScoreCap}.</p>`:'')}
+  ${(s.integrity?.downgrades?.length?`<p class="small">Confidence downgrades: ${esc(s.integrity.downgrades.join('; '))}</p>`:'')}
   <h3>Latest data — source, freshness, confidence, coverage</h3>
   <table><tr><th>Signal</th><th>Source</th><th>Observed / freshness</th><th>Confidence / coverage</th><th>Value</th></tr>
   ${(token.signals||[]).map(x=>`<tr><td>${esc(x.label)}${x.critical?' (critical)':''}</td><td>${esc(x.source)}</td><td>${esc(x.observedAt||'unknown')}<br>${esc(x.freshness)}</td><td>${esc(x.confidence)}<br>${esc(x.coverage)}</td><td>${esc(x.valueSummary)}</td></tr>`).join('')||'<tr><td colspan="5">No signal provenance — labelled demo scenario</td></tr>'}</table>
