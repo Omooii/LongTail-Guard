@@ -1,12 +1,15 @@
 # Long Tail submission package — LongTail Guard
 - Title: LongTail Guard — Sign or Block
 - Track fit: AI Agents (also Trading and Financial Markets)
-- Live demo: https://omooii.github.io/LongTail-Guard/ (verify after Pages deploy)
+- Live demo: https://omooii.github.io/LongTail-Guard/
 - Repo: https://github.com/Omooii/LongTail-Guard
 - Video: https://youtube.com/shorts/xP66Y5hmwgM
 - Built during hackathon: entire app built 9 Dec 2026 after Tatang approved
   the sign-or-block action; no prior code reused.
-- CoinGecko: public API /coins/solana/contract/{mint} drives risk + cap;
+- CoinGecko: public API /coins/solana/contract/{mint} + /search/trending.
+  Prominent token risk warning first; total risk = 80% market + 20% weighted
+  media analysis (watchlist 30, sentiment 20, official links/social/dev 20,
+  categories 15, rank/trending 15; missing = 0/unknown, unknown token blocked);
   attribution in UI/README. API claim/profile/submit: Tatang manual steps,
   claim deadline 13 Dec 06:59 WIB, submit deadline ~16 Dec 06:59 WIB.
 - Honest limits: demo receipt (ephemeral key, no funds/mainnet), liquidity

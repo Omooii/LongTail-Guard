@@ -6,5 +6,9 @@
 - No secrets in repo; .env.example is placeholder only. No analytics/tracking.
 - Risk heuristic is transparent in guard.js; liquidity proxy and demo preset
   are labelled in UI and README — no fabricated live data.
-- Tests 8/8: mint validation, sign/block paths, unknown fail-closed, volatility,
-  receipt sign/verify + tamper rejection, CoinGecko mapping + error path.
+- Media analysis uses only legitimate public CoinGecko fields (watchlist,
+  sentiment votes, links, categories, rank, trending); no API key, no scraping
+  of social platforms, no fabricated followers/engagement. Missing = 0/unknown.
+- Tests 16/16: mint validation, sign/block paths, unknown fail-closed, volatility,
+  receipt sign/verify + tamper rejection, CoinGecko mapping + error path, media
+  weights/strong/weak/missing/trending, warning-before-input UI order.
