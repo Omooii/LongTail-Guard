@@ -245,7 +245,9 @@ export async function fetchSellSimulation(mint,decimals,fetchFn=fetch){
   try{
     if(decimals===null||decimals===undefined)return{verified:false,reason:'decimals unknown'};
     const amount=String(10**Number(decimals)); // sell 1 token
-    const qs=new URLSearchParams({inputMint:mint,outputMint:'So11111111111111111111111111111111111111112',amount,slippageBps:'100'});
+    const WSOL='So11111111111111111111111111111111111111112',USDC='EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+    const outputMint=mint===WSOL?USDC:WSOL; // WSOL->WSOL has no route; quote WSOL->USDC instead
+    const qs=new URLSearchParams({inputMint:mint,outputMint,amount,slippageBps:'100'});
     const res=await fetchFn(`https://lite-api.jup.ag/swap/v1/quote?${qs}`,withTimeout({headers:{accept:'application/json'}}));
     const d=await res.json().catch(()=>null);
     if(!res.ok||!d||!d.outAmount)return{verified:true,routeFound:false,source:'Jupiter lite quote API',detail:'No sell route quoted for 1 token'};
@@ -475,8 +477,9 @@ export async function verifyReceipt(r,now=Date.now()){
 }
 // Demo presets — labelled demo data, used when user picks a preset or API is unreachable.
 export const PRESETS={
-  healthy:{label:'Healthy — USDC (live CoinGecko)',mint:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'},
   sol:{label:'Healthy — Wrapped SOL (live CoinGecko)',mint:'So11111111111111111111111111111111111111112'},
+  usdc:{label:'USDC — regulated / active authority (expected CAUTION)',mint:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'},
+  healthy:{label:'USDC — regulated / active authority (expected CAUTION)',mint:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'},
   risky:{label:'Risky — thin-pool demo scenario',mint:'7xKzDemoThinPool1111111111111111111111111',demo:{known:true,symbol:'THIN',priceUsd:0.00042,marketCap:180000,volume24h:1200,liquidityUsd:3400,priceChange24h:-63,poolCount:1,ageDays:2,media:{watchlistUsers:12,sentimentUpPct:88,categories:['Meme'],links:{},marketCapRank:null,trendingRank:null},authorities:{verified:true,exists:true,mintAuthority:'DemoMintAuthority1111111111111111111111',freezeAuthority:'DemoFreezeAuthority11111111111111111111',extensions:[]},holders:{verified:true,top1Pct:42,top10Pct:78,caveat:'Labelled demo scenario'},pool:{verified:true,poolCount:1,mainPool:'THIN/SOL demo',reserveUsd:3400,poolCreatedAt:new Date(Date.now()-2*864e5).toISOString(),poolAgeDays:2,buys24h:5,sells24h:80},sellSim:{verified:true,routeFound:false,source:'Labelled demo scenario'},domain:{verified:false},liquidityChangePct24h:-72,ecosystemHeat:{verified:true,tokenCategories:['Meme'],solanaMemeChange24h:18,solanaMemeMarketCap:2e9,solanaMemeVolume24h:6e8,memeChange24h:12,memeMarketCap:2e10,trendingCategories:['Meme','Solana Meme'],observedAt:new Date().toISOString(),source:'Labelled demo scenario'}}},
   unknown:{label:'Unknown mint — must block',mint:'11111111111111111111111111111111'}
 };

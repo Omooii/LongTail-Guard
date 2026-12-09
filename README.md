@@ -15,11 +15,18 @@ AI Agents / Trading track fit. Solo builder: Tatang (AbiTatang).
 ## Demo flow (under 3 minutes)
 Input is the **token mint address (bukan wallet address)** — paste the Solana
 token mint, not a wallet address. **No wallet connect needed.**
-1. Tap **Healthy: USDC** → live CoinGecko data → risk score → ✅ SAFE TO SIGN →
-   signed receipt appears → **Verify receipt signature** ✅.
-2. Tap **Risky thin pool** → 🚨 risk reasons listed → ⛔ BLOCKED BEFORE SIGNING,
+1. Tap **Healthy: Wrapped SOL** (primary healthy preset; no mint/freeze
+   authority) → live CoinGecko data → risk score → expected ✅ SAFE TO SIGN
+   when live signals are clean → signed receipt → **Verify receipt** ✅.
+   Live data can still downgrade any preset — the guard never guarantees SIGN.
+2. Tap **USDC: regulated / active authority** → expected ⚠️ CAUTION: Circle's
+   USDC legitimately keeps active mint + freeze authority, so the guard caps
+   it instead of calling it SAFE TO SIGN. Holder concentration and RDAP
+   domain age may show unverified on very large tokens (public RPC/RDAP
+   limits); both are non-critical, so they lower confidence, not BLOCK.
+3. Tap **Risky thin pool** → 🚨 risk reasons listed → ⛔ BLOCKED BEFORE SIGNING,
    cap 0 SOL, no receipt.
-3. Tap **Unknown mint** → fail-closed block. Paste any real mint to check it live.
+4. Tap **Unknown mint** → fail-closed block. Paste any real mint to check it live.
 
 ## How CoinGecko is used (core, not decoration)
 - Live backend: https://tail-guard.vercel.app (Vercel, Analyst key active
@@ -91,7 +98,7 @@ heat can never unblock an unknown token. Source + observed timestamp shown;
 CoinGecko's Solana Ecosystem category currently returns null market data, so
 Solana Meme/Meme categories are used and the null is labelled, never invented.
 
-Tests: `npm test` (Node built-in runner, 65 tests incl. proxy key-safety and UI mint-vs-wallet wording).
+Tests: `npm test` (Node built-in runner, 66 tests incl. proxy key-safety and UI mint-vs-wallet wording).
 
 Data integrity principle: accurate, clean, unmanipulated data only.
 CoinGecko is cross-checked against GeckoTerminal pool volume/reserve/price,
@@ -131,8 +138,11 @@ as safety — and repeated manipulation/conflicts force at least CAUTION.
 - Remaining fixes (9 Dec 2026): Pages backend URL now defaults to the live
   https://tail-guard.vercel.app (Analyst active); Solana RPC endpoint
   fallbacks with 429/timeout fall-through; /api/guard rate-limited even
-  without an API key. Tests 65/65.
+  without an API key. Tests 66/66.
 - Still honest limits: receipt is ECDSA P-256 demo, not Ed25519/devnet Memo;
   cache/rate state is per-instance in-memory (not durable/shared); if ALL
   public RPC endpoints fail, authority/holder signals are unverified and
   critical-signal fail-closed BLOCK applies (labelled stale/missing).
+- Demo labels aligned: Wrapped SOL is the primary Healthy preset; USDC is
+  labelled regulated / active authority (expected CAUTION). Sell simulation
+  quotes WSOL->USDC (WSOL->WSOL has no Jupiter route and false-BLOCKed SOL).
