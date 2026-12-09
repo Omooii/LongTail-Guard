@@ -121,6 +121,12 @@ export function buildWarnings(t={}){
     if(sig.critical&&(sig.freshness!=='live'))
       add('critical','stale-critical',`Stale/missing critical data: ${sig.label}`,`Source ${sig.source}; observed ${sig.observedAt||'unknown'}; freshness ${sig.freshness}; confidence ${sig.confidence}; coverage ${sig.coverage}. Fail-closed.`,'unverified');
   }
+  // Ecosystem heat / memecoin trend — hype context, not safety proof
+  const heat=scoreEcosystemHeat(t.ecosystemHeat);
+  if(heat.verified&&heat.score>=70)add('high','ecosystem-heat','Solana/memecoin market overheated — FOMO risk',`Ecosystem heat ${heat.score}/100 (${heat.label}). Source ${heat.source}; observed ${heat.observedAt||'unknown'}. Heat is hype context, NOT safety proof.`,'indicator');
+  else if(heat.verified&&heat.score>=40)add('medium','ecosystem-heat','Solana/memecoin market hot — hype caution',`Ecosystem heat ${heat.score}/100 (${heat.label}). Source ${heat.source}; observed ${heat.observedAt||'unknown'}. Not safety proof.`,'indicator');
+  else if(heat.verified)add('info','ecosystem-heat','Ecosystem heat checked',`Solana/memecoin heat ${heat.score}/100 (${heat.label}). Source ${heat.source}; observed ${heat.observedAt||'unknown'}. Cold market does not prove this token safe.`,'indicator');
+  else if(t.ecosystemHeat)add('info','ecosystem-heat-unverified','Ecosystem heat unverified','CoinGecko category/trending data unavailable — heat unknown, not assumed cold or safe.','unverified');
   // Honeypot indicators — never claim confirmed honeypot without a sell test
   const ind=[];
   if(a?.verified&&a.freezeAuthority)ind.push('active freeze authority');
@@ -238,10 +244,57 @@ export async function fetchDomainAge(homepage,fetchFn=fetch){
   }catch{return{verified:false}}
 }
 
+// Solana ecosystem heat / memecoin trend context (CoinGecko public, no key).
+// Hype/FOMO risk context only — NOT safety proof. Hotter market adds risk (10% weight);
+// it can never unblock an unknown/risky token. Missing data = unverified, no invented heat.
+export const HEAT_WEIGHTS={solanaMemeChange:35,memeChange:20,turnover:20,trendingContext:25};
+export const HEAT_RISK_WEIGHT=0.10;
+const clamp01=v=>Math.min(1,Math.max(0,v));
+export function scoreEcosystemHeat(h){
+  if(!h||!h.verified)return{verified:false,score:null,label:'unverified',weight:HEAT_RISK_WEIGHT,weights:{...HEAT_WEIGHTS},components:[],unknownFields:['ecosystemHeat']};
+  const components=[];const unknown=[];
+  const add=(key,label,score,detail)=>components.push({key,label,weight:HEAT_WEIGHTS[key],score:Math.round(score*10)/10,detail});
+  const changeScore=(pct,max)=>clamp01((Number(pct)+5)/25)*max; // -5%=>0, 0%=>20% of max, +20%=>full
+  if(has(h.solanaMemeChange24h))add('solanaMemeChange','Solana Meme category 24h market-cap change',changeScore(h.solanaMemeChange24h,35),`${Number(h.solanaMemeChange24h).toFixed(2)}% (mcap $${fmt(h.solanaMemeMarketCap)})`);
+  else{unknown.push('solanaMemeChange24h');add('solanaMemeChange','Solana Meme category 24h change',0,'unknown — scored 0');}
+  if(has(h.memeChange24h))add('memeChange','Meme category 24h market-cap change',changeScore(h.memeChange24h,20),`${Number(h.memeChange24h).toFixed(2)}% (mcap $${fmt(h.memeMarketCap)})`);
+  else{unknown.push('memeChange24h');add('memeChange','Meme category 24h change',0,'unknown — scored 0');}
+  if(has(h.solanaMemeVolume24h)&&h.solanaMemeMarketCap>0){const ratio=h.solanaMemeVolume24h/h.solanaMemeMarketCap;
+    add('turnover','Solana Meme turnover (volume/market cap)',clamp01(ratio/0.2)*20,`${(ratio*100).toFixed(1)}% turnover 24h`);}
+  else{unknown.push('solanaMemeTurnover');add('turnover','Solana Meme turnover',0,'unknown — scored 0');}
+  const trendNames=(h.trendingCategories||[]).map(x=>String(x).toLowerCase());
+  const tokenCats=(h.tokenCategories||[]).map(x=>String(x).toLowerCase());
+  const intersect=tokenCats.filter(c=>trendNames.includes(c));
+  const solMemeTrending=trendNames.some(c=>/solana|meme/.test(c));
+  add('trendingContext','Trending category context',(intersect.length?15:0)+(solMemeTrending?10:0),
+    intersect.length?`token category trending: ${intersect.join(', ')}`:(solMemeTrending?'Solana/meme category in CoinGecko trending categories':'no Solana/meme category in trending categories'));
+  const score=Math.round(components.reduce((a,c)=>a+c.score,0));
+  return{verified:true,score,weight:HEAT_RISK_WEIGHT,weights:{...HEAT_WEIGHTS},components,unknownFields:unknown,
+    label:score>=70?'overheated — high FOMO risk':score>=40?'hot — elevated hype':score>=20?'warm':'cold / quiet',
+    source:h.source,observedAt:h.observedAt||null};
+}
+export async function fetchEcosystemHeat(tokenCategories,fetchFn=fetch,trendingCategories=null){
+  try{
+    const res=await fetchFn('https://api.coingecko.com/api/v3/coins/categories?order=market_cap_change_24h_desc',{headers:{accept:'application/json'}});
+    if(!res.ok)return{verified:false};
+    const rows=await res.json(); if(!Array.isArray(rows))return{verified:false};
+    const solMeme=rows.find(r=>r.id==='solana-meme-coins'); const meme=rows.find(r=>r.id==='meme-token');
+    const solEco=rows.find(r=>r.id==='solana-ecosystem');
+    if(!solMeme&&!meme)return{verified:false};
+    return{verified:true,tokenCategories:tokenCategories||[],
+      solanaMemeChange24h:solMeme?.market_cap_change_24h??null,solanaMemeMarketCap:solMeme?.market_cap??null,solanaMemeVolume24h:solMeme?.volume_24h??null,
+      memeChange24h:meme?.market_cap_change_24h??null,memeMarketCap:meme?.market_cap??null,
+      solanaEcosystemChange24h:solEco?.market_cap_change_24h??null, // may be null on CoinGecko — labelled, never invented
+      trendingCategories:trendingCategories||[],
+      observedAt:solMeme?.updated_at||meme?.updated_at||null,
+      source:'CoinGecko public /coins/categories + /search/trending (no key)'};
+  }catch{return{verified:false}}
+}
+
 export function scoreToken(t){
   // t: {known,priceUsd,marketCap,volume24h,liquidityUsd,priceChange24h,poolCount,ageDays}
   const reasons=[]; let risk=0;
-  if(!t||!t.known){return{decision:'BLOCK',risk:100,marketRisk:100,media:{score:0,risk:100,weight:MEDIA_RISK_WEIGHT,weights:{...MEDIA_WEIGHTS},components:[],unknownFields:['all'],label:'unknown media footprint'},capSol:0,warnings:buildWarnings(t),reasons:['Token not found in CoinGecko data — unknown mint blocked before signing.']}}
+  if(!t||!t.known){return{decision:'BLOCK',risk:100,marketRisk:100,media:{score:0,risk:100,weight:MEDIA_RISK_WEIGHT,weights:{...MEDIA_WEIGHTS},components:[],unknownFields:['all'],label:'unknown media footprint'},ecosystemHeat:scoreEcosystemHeat(null),capSol:0,warnings:buildWarnings(t),reasons:['Token not found in CoinGecko data — unknown mint blocked before signing.']}}
   const liq=t.liquidityUsd??0, vol=t.volume24h??0, mc=t.marketCap??0, ch=Math.abs(t.priceChange24h??0);
   if(liq<10000){risk+=40;reasons.push(`Liquidity $${fmt(liq)} is critically thin (<$10k).`)}
   else if(liq<100000){risk+=25;reasons.push(`Liquidity $${fmt(liq)} is thin (<$100k).`)}
@@ -259,11 +312,14 @@ export function scoreToken(t){
   const media=scoreMedia(t);
   risk=Math.round((1-MEDIA_RISK_WEIGHT)*marketRisk+MEDIA_RISK_WEIGHT*media.risk);
   reasons.push(`Media analysis ${media.score}/100 (${media.label}, 20% of total risk)${media.unknownFields.length?'; unknown fields scored 0: '+media.unknownFields.join(', '):''}.`);
+  const ecosystemHeat=scoreEcosystemHeat(t.ecosystemHeat);
+  if(ecosystemHeat.verified){risk=Math.round((1-HEAT_RISK_WEIGHT)*risk+HEAT_RISK_WEIGHT*ecosystemHeat.score);
+    reasons.push(`Ecosystem heat ${ecosystemHeat.score}/100 (${ecosystemHeat.label}, 10% hype/FOMO context, not safety proof; source ${ecosystemHeat.source}, observed ${ecosystemHeat.observedAt||'unknown'}).`);}
   let decision=risk>=45?'BLOCK':risk>=25?'CAUTION':'SIGN';
   const staleCritical=(t.signals||[]).filter(x=>x.critical&&x.freshness!=='live');
   if(staleCritical.length){decision='BLOCK';reasons.push('Fail-closed: stale/missing risk-critical data ('+staleCritical.map(x=>x.label).join(', ')+').');}
   const capSol=decision==='BLOCK'?0:decision==='CAUTION'?0.25:2;
-  return{decision,risk,marketRisk,media,capSol,warnings:buildWarnings(t),reasons};
+  return{decision,risk,marketRisk,media,ecosystemHeat,capSol,warnings:buildWarnings(t),reasons};
 }
 export function fmt(n){return Number(n||0).toLocaleString('en-US',{maximumFractionDigits:0})}
 export function receiptPayload({mint,symbol,decision,risk,capSol,source,ts,mediaScore}){
@@ -292,7 +348,7 @@ export async function verifyReceipt(r){
 export const PRESETS={
   healthy:{label:'Healthy — USDC (live CoinGecko)',mint:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'},
   sol:{label:'Healthy — Wrapped SOL (live CoinGecko)',mint:'So11111111111111111111111111111111111111112'},
-  risky:{label:'Risky — thin-pool demo scenario',mint:'7xKzDemoThinPool1111111111111111111111111',demo:{known:true,symbol:'THIN',priceUsd:0.00042,marketCap:180000,volume24h:1200,liquidityUsd:3400,priceChange24h:-63,poolCount:1,ageDays:2,media:{watchlistUsers:12,sentimentUpPct:88,categories:['Meme'],links:{},marketCapRank:null,trendingRank:null},authorities:{verified:true,exists:true,mintAuthority:'DemoMintAuthority1111111111111111111111',freezeAuthority:'DemoFreezeAuthority11111111111111111111',extensions:[]},holders:{verified:true,top1Pct:42,top10Pct:78,caveat:'Labelled demo scenario'},pool:{verified:true,poolCount:1,mainPool:'THIN/SOL demo',reserveUsd:3400,poolCreatedAt:new Date(Date.now()-2*864e5).toISOString(),poolAgeDays:2,buys24h:5,sells24h:80},sellSim:{verified:true,routeFound:false,source:'Labelled demo scenario'},domain:{verified:false},liquidityChangePct24h:-72}},
+  risky:{label:'Risky — thin-pool demo scenario',mint:'7xKzDemoThinPool1111111111111111111111111',demo:{known:true,symbol:'THIN',priceUsd:0.00042,marketCap:180000,volume24h:1200,liquidityUsd:3400,priceChange24h:-63,poolCount:1,ageDays:2,media:{watchlistUsers:12,sentimentUpPct:88,categories:['Meme'],links:{},marketCapRank:null,trendingRank:null},authorities:{verified:true,exists:true,mintAuthority:'DemoMintAuthority1111111111111111111111',freezeAuthority:'DemoFreezeAuthority11111111111111111111',extensions:[]},holders:{verified:true,top1Pct:42,top10Pct:78,caveat:'Labelled demo scenario'},pool:{verified:true,poolCount:1,mainPool:'THIN/SOL demo',reserveUsd:3400,poolCreatedAt:new Date(Date.now()-2*864e5).toISOString(),poolAgeDays:2,buys24h:5,sells24h:80},sellSim:{verified:true,routeFound:false,source:'Labelled demo scenario'},domain:{verified:false},liquidityChangePct24h:-72,ecosystemHeat:{verified:true,tokenCategories:['Meme'],solanaMemeChange24h:18,solanaMemeMarketCap:2e9,solanaMemeVolume24h:6e8,memeChange24h:12,memeMarketCap:2e10,trendingCategories:['Meme','Solana Meme'],observedAt:new Date().toISOString(),source:'Labelled demo scenario'}}},
   unknown:{label:'Unknown mint — must block',mint:'11111111111111111111111111111111'}
 };
 export async function fetchCoinGecko(mint,fetchFn=fetch){
@@ -302,10 +358,10 @@ export async function fetchCoinGecko(mint,fetchFn=fetch){
   const d=await res.json(); const md=d.market_data||{}; const L=d.links||{};
   const first=v=>Array.isArray(v)?(v.find(x=>x)||null):(v||null);
   // Trending is best-effort public data; failure leaves trendingRank unknown (null), never invented.
-  let trendingRank=null;
+  let trendingRank=null; let trendingCategories=[];
   try{const tr=await fetchFn('https://api.coingecko.com/api/v3/search/trending',{headers:{accept:'application/json'}});
     if(tr.ok){const td=await tr.json();const hit=(td.coins||[]).find(c=>c.item&&c.item.id===d.id);
-      if(hit)trendingRank=hit.item.score??null;}}catch{/* unknown */}
+      if(hit)trendingRank=hit.item.score??null; trendingCategories=(td.categories||[]).map(c=>c.name).filter(Boolean);}}catch{/* unknown */}
   const token={known:true,symbol:(d.symbol||'').toUpperCase(),name:d.name,priceUsd:md.current_price?.usd,
     marketCap:md.market_cap?.usd,volume24h:md.total_volume?.usd,
     // CoinGecko coin endpoint has no Solana pool liquidity; use market cap depth proxy, labelled in UI.
@@ -322,6 +378,7 @@ export async function fetchCoinGecko(mint,fetchFn=fetch){
     fetchSellSimulation(mint,token.authorities?.decimals,fetchFn),
     fetchDomainAge(token.media.links.homepage,fetchFn)]);
   token.holders=holders;token.pool=pool;token.sellSim=sellSim;token.domain=domain;
+  token.ecosystemHeat=await fetchEcosystemHeat(token.media.categories,fetchFn,trendingCategories);
   if(pool?.verified&&pool.reserveUsd){token.liquidityUsd=pool.reserveUsd;token.liquidityIsProxy=false;token.poolCount=pool.poolCount;
     if(pool.poolAgeDays!==null)token.ageDays=pool.poolAgeDays;}
   const nowIso=new Date().toISOString();
@@ -332,6 +389,7 @@ export async function fetchCoinGecko(mint,fetchFn=fetch){
     signal('holders','Holder concentration','Solana public RPC',holders?.verified?nowIso:null,holders?.verified?'medium':'low','largest accounts (may include pools/CEX)',holders?.verified?`top10 ${holders.top10Pct}%`:'unverified',false),
     signal('pool','Pool age/reserve','GeckoTerminal public API',pool?.verified?nowIso:null,pool?.verified?'medium':'low',pool?.coverage||'unavailable',pool?.verified?`${pool.mainPool} reserve $${fmt(pool.reserveUsd)}`:'unverified',true),
     signal('sell','Sell simulation (quote)','Jupiter lite quote API',sellSim?.verified?nowIso:null,sellSim?.verified?'medium':'low','1-token quote, not executed',sellSim?.verified?(sellSim.routeFound?'route quoted':'no route'):'unverified',true),
+    signal('ecosystem-heat','Solana ecosystem / memecoin heat','CoinGecko public categories + trending',token.ecosystemHeat?.verified?token.ecosystemHeat.observedAt:null,token.ecosystemHeat?.verified?'medium':'low','Solana Meme + Meme categories, trending categories; Solana Ecosystem category may be null on CoinGecko',token.ecosystemHeat?.verified?`heat ${scoreEcosystemHeat(token.ecosystemHeat).score}/100`:'unverified',false),
     signal('domain','Website domain age','RDAP via rdap.org',domain?.verified?nowIso:null,domain?.verified?'high':'low','registrable domain only',domain?.verified?`${domain.domain} ${domain.ageDays}d`:'unverified',false),
   ];
   return token;

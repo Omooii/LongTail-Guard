@@ -17,6 +17,10 @@
   holder concentration, pool age, website age (RDAP), fake-media indicators,
   sudden liquidity/sell-pressure warnings — indicators labelled, unavailable
   labelled unverified.
+- Solana ecosystem heat/memecoin trend: CoinGecko public categories +
+  trending, weights 35/20/20/25, 10% of total risk as hype/FOMO context (not
+  safety proof, cannot unblock unknown), source/time labelled; Solana
+  Ecosystem category null data on CoinGecko labelled honestly.
 - Explicit warnings: website/domain, honeypot indicators (not confirmed,
   sellability untested), mint/freeze authority via Solana RPC when verifiable,
   thin liquidity, unknown token; each labelled verified/indicator/unverified.

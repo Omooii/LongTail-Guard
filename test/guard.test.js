@@ -3,7 +3,8 @@ import {validMint,scoreToken,receiptPayload,signReceipt,verifyReceipt,PRESETS,fe
 
 const fullStub=(trendingCoins=[])=>async(url,opts={})=>{
  const now=new Date().toISOString();
- if(url.includes('trending'))return{ok:true,json:async()=>({coins:trendingCoins})};
+ if(url.includes('trending'))return{ok:true,json:async()=>({coins:trendingCoins,categories:[{name:'Meme'}]})};
+ if(url.includes('/coins/categories'))return{ok:true,json:async()=>[{id:'solana-meme-coins',market_cap:1.65e9,market_cap_change_24h:-0.5,volume_24h:2e8,updated_at:now},{id:'meme-token',market_cap:1.76e10,market_cap_change_24h:-0.64,volume_24h:1e9,updated_at:now},{id:'solana-ecosystem',market_cap:null,market_cap_change_24h:null,volume_24h:null,updated_at:null}]};
  if(url.includes('geckoterminal'))return{ok:true,json:async()=>({data:[{attributes:{name:'SOL / USDC',address:'Pool111',pool_created_at:'2024-01-01T00:00:00Z',reserve_in_usd:'15000000',volume_usd:{h24:'70000000'},transactions:{h24:{buys:1000,sells:900}}}}]})};
  if(url.includes('jup.ag'))return{ok:true,json:async()=>({outAmount:'16518050',priceImpactPct:'0',contextSlot:123})};
  if(url.includes('rdap.org'))return{ok:true,json:async()=>({events:[{eventAction:'registration',eventDate:'1999-04-09T04:00:00Z'}]})};
@@ -81,4 +82,20 @@ test('risky preset warnings: holders, young pool, sell sim, liquidity drop, fake
  for(const code of ['holder-concentration','young-pool','sell-simulation','sudden-liquidity','fake-media'])assert.ok(w.some(x=>x.code===code),code)});
 test('signals carry source/timestamp/confidence/coverage',async()=>{const t=await fetchCoinGecko(PRESETS.healthy.mint,fullStub());
  assert.ok(t.signals.length>=7);for(const x of t.signals){assert.ok(x.source&&x.fetchedAt&&x.freshness&&x.confidence&&x.coverage,x.key)}
+ assert.equal(scoreToken(t).decision,'SIGN')});
+
+import {scoreEcosystemHeat,fetchEcosystemHeat,HEAT_WEIGHTS,HEAT_RISK_WEIGHT} from '../guard.js';
+test('heat weights sum 100, 10% risk weight, hot vs cold',()=>{assert.equal(Object.values(HEAT_WEIGHTS).reduce((a,b)=>a+b,0),100);assert.equal(HEAT_RISK_WEIGHT,0.1);
+ const hot=scoreEcosystemHeat(PRESETS.risky.demo.ecosystemHeat);assert.ok(hot.score>=70,hot.score);
+ const cold=scoreEcosystemHeat({verified:true,tokenCategories:['Stablecoins'],solanaMemeChange24h:-8,solanaMemeMarketCap:1e9,solanaMemeVolume24h:1e7,memeChange24h:-6,memeMarketCap:1e10,trendingCategories:[],observedAt:new Date().toISOString(),source:'test'});
+ assert.ok(cold.score<20,cold.score)});
+test('heat unverified labelled, never invented',()=>{const h=scoreEcosystemHeat({verified:false});assert.equal(h.score,null);assert.equal(h.label,'unverified')});
+test('heat raises risk but cannot unblock unknown; risky preset heat warning',()=>{assert.equal(scoreToken({known:false}).decision,'BLOCK');
+ const w=buildWarnings(PRESETS.risky.demo);assert.ok(w.some(x=>x.code==='ecosystem-heat'&&x.level==='high'));
+ const base={known:true,liquidityUsd:5e8,volume24h:2e8,marketCap:6e10,priceChange24h:0.1,poolCount:5,ageDays:900,media:strongMedia};
+ assert.ok(scoreToken({...base,ecosystemHeat:PRESETS.risky.demo.ecosystemHeat}).risk>scoreToken(base).risk)});
+test('fetchEcosystemHeat parses categories, solana ecosystem null honest',async()=>{const h=await fetchEcosystemHeat(['Solana Ecosystem'],fullStub(),['Meme']);
+ assert.equal(h.verified,true);assert.equal(h.solanaEcosystemChange24h,null);assert.ok(h.observedAt);assert.match(h.source,/CoinGecko/)});
+test('coingecko fetch includes heat signal with source/time',async()=>{const t=await fetchCoinGecko(PRESETS.healthy.mint,fullStub());
+ assert.equal(t.ecosystemHeat.verified,true);const sig=t.signals.find(x=>x.key==='ecosystem-heat');assert.ok(sig&&sig.observedAt&&sig.source);
  assert.equal(scoreToken(t).decision,'SIGN')});

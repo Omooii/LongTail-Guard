@@ -58,7 +58,16 @@ and sudden-liquidity warnings are indicators only. Stale/missing
 risk-critical signals (market, authority, pool, sell quote) fail closed:
 BLOCK, cap 0.
 
-Tests: `npm test` (Node built-in runner, 30 tests).
+Solana ecosystem heat / memecoin trend context (CoinGecko public
+`/coins/categories` + `/search/trending`, no key): Solana Meme category 24h
+change 35, Meme category change 20, Solana Meme turnover 20, trending
+category context 25; heat contributes 10% of total risk as hype/FOMO context
+only — hotter market raises risk, cold market never proves a token safe, and
+heat can never unblock an unknown token. Source + observed timestamp shown;
+CoinGecko's Solana Ecosystem category currently returns null market data, so
+Solana Meme/Meme categories are used and the null is labelled, never invented.
+
+Tests: `npm test` (Node built-in runner, 35 tests).
 
 ## Honest status
 - Repo: https://github.com/Omooii/LongTail-Guard
