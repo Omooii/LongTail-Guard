@@ -9,6 +9,9 @@
 - Media analysis uses only legitimate public CoinGecko fields (watchlist,
   sentiment votes, links, categories, rank, trending); no API key, no scraping
   of social platforms, no fabricated followers/engagement. Missing = 0/unknown.
-- Tests 16/16: mint validation, sign/block paths, unknown fail-closed, volatility,
+- Honeypot is never claimed confirmed: indicators only, sellability untested.
+  Authority claims only when Solana RPC jsonParsed verifies them; RPC failure
+  is labelled unverified, not safe. Domain listing is not proof of ownership.
+- Tests 22/22: mint validation, sign/block paths, unknown fail-closed, volatility,
   receipt sign/verify + tamper rejection, CoinGecko mapping + error path, media
   weights/strong/weak/missing/trending, warning-before-input UI order.

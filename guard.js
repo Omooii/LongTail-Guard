@@ -42,10 +42,76 @@ export function scoreMedia(t={}){
     label:score>=70?'strong media footprint':score>=40?'moderate media footprint':'weak / thin media footprint'};
 }
 
+
+// Explicit warnings. Evidence status is honest: "verified" = checked in data/on-chain,
+// "indicator" = risk signal only (NOT proof), "unverified" = could not check.
+export function buildWarnings(t={}){
+  const w=[]; const add=(level,code,title,detail,evidenceStatus)=>w.push({level,code,title,detail,evidenceStatus});
+  if(!t||!t.known){
+    add('critical','unknown-token','Unknown token — do not sign','Token not found in CoinGecko data. Unknown mints are blocked before signing (fail-closed).','verified');
+    add('high','honeypot-unverified','Honeypot status unverified','Sellability was not tested and cannot be confirmed for an unknown token.','unverified');
+    add('high','authority-unverified','Mint/freeze authority unverified','Authority status could not be verified for an unknown token.','unverified');
+    return w;
+  }
+  const liq=t.liquidityUsd??0;
+  if(liq<10000)add('critical','thin-liquidity','Critically thin liquidity',`Liquidity $${fmt(liq)} (<$10k)${t.liquidityIsProxy?' — depth proxy, not verified pool liquidity':''}. Exiting may be impossible or move price heavily.`,'indicator');
+  else if(liq<100000)add('high','thin-liquidity','Thin liquidity',`Liquidity $${fmt(liq)} (<$100k)${t.liquidityIsProxy?' — depth proxy, not verified pool liquidity':''}.`,'indicator');
+  // Website / domain risk
+  const home=t.media?.links?.homepage||t.links?.homepage||null;
+  if(!home)add('high','no-website','No official website listed','CoinGecko lists no homepage. No website = higher impersonation/scam risk; do not trust links from social posts.','indicator');
+  else{
+    let host=''; try{host=new URL(home).hostname}catch{host=''}
+    if(!/^https:\/\//i.test(home))add('medium','website-not-https','Website is not HTTPS',`Listed homepage ${home} is not HTTPS.`,'indicator');
+    if(host.startsWith('xn--')||/^\d+\.\d+\.\d+\.\d+$/.test(host))add('high','suspicious-domain','Suspicious website domain',`Listed homepage host ${host} looks like punycode/IP — possible lookalike phishing domain.`,'indicator');
+    add('info','domain-unverified','Verify the exact domain yourself',`CoinGecko lists ${home}. A listed link is not proof of ownership — check the exact domain spelling before connecting a wallet; lookalike domains are common.`,'unverified');
+  }
+  // Mint / freeze authority (on-chain when authorities.verified)
+  const a=t.authorities;
+  if(a&&a.verified&&a.exists===false)add('critical','mint-not-found','Mint account not found on-chain','Solana RPC returned no mint account for this address.','verified');
+  else if(a&&a.verified){
+    if(a.mintAuthority)add('high','mint-authority','Mint authority still active',`Mint authority ${a.mintAuthority} can create more supply (inflation/dilution risk). Verified on-chain via Solana RPC.`,'verified');
+    else add('info','mint-authority-none','No mint authority','Mint authority is renounced/none. Verified on-chain via Solana RPC.','verified');
+    if(a.freezeAuthority)add('high','freeze-authority','Freeze authority still active',`Freeze authority ${a.freezeAuthority} can freeze token accounts — a honeypot-like control. Verified on-chain via Solana RPC.`,'verified');
+    else add('info','freeze-authority-none','No freeze authority','Freeze authority is renounced/none. Verified on-chain via Solana RPC.','verified');
+    for(const ext of (a.extensions||[])){
+      if(/permanentDelegate|transferHook|defaultAccountState|transferFee/i.test(ext))
+        add('high','token2022-extension',`Token-2022 extension: ${ext}`,'This extension can affect transfers/fees/control. Verified on-chain; review before signing.','verified');
+    }
+  } else add('medium','authority-unverified','Mint/freeze authority unverified','Solana RPC check unavailable or not run — authority status is unknown, not safe.','unverified');
+  // Honeypot indicators — never claim confirmed honeypot without a sell test
+  const ind=[];
+  if(a?.verified&&a.freezeAuthority)ind.push('active freeze authority');
+  if(liq<100000)ind.push('thin liquidity');
+  if((t.volume24h??0)<50000)ind.push('low 24h volume');
+  if((t.poolCount??1)<2)ind.push('single known pool');
+  if((t.ageDays??999)<7)ind.push('token/pool under 7 days old');
+  if(!home)ind.push('no official website');
+  if(Math.abs(t.priceChange24h??0)>50)ind.push('extreme 24h price move');
+  if(ind.length>=2)add('high','honeypot-indicators','Honeypot indicators present — NOT a confirmed honeypot',
+    `Indicators: ${ind.join(', ')}. Sellability was NOT tested, so this is not proof of a honeypot — but do not sign until you can verify you can sell.`,'indicator');
+  else add('info','honeypot-none','No strong honeypot indicators in available data',
+    'This is not proof the token is sellable; sellability was not tested.','unverified');
+  return w;
+}
+export async function fetchMintAuthorities(mint,fetchFn=fetch){
+  try{
+    const res=await fetchFn('https://api.mainnet-beta.solana.com',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getAccountInfo',params:[mint,{encoding:'jsonParsed',commitment:'confirmed'}]})});
+    if(!res.ok)return{verified:false};
+    const d=await res.json(); const v=d.result?.value;
+    if(!v)return{verified:true,exists:false,mintAuthority:null,freezeAuthority:null,extensions:[]};
+    const info=v.data?.parsed?.info;
+    if(!info||!('mintAuthority' in info))return{verified:false};
+    return{verified:true,exists:true,owner:v.owner,mintAuthority:info.mintAuthority??null,
+      freezeAuthority:info.freezeAuthority??null,decimals:info.decimals??null,
+      extensions:(info.extensions||[]).map(e=>e.extension).filter(Boolean),source:'Solana public RPC getAccountInfo (jsonParsed)'};
+  }catch{return{verified:false}}
+}
+
 export function scoreToken(t){
   // t: {known,priceUsd,marketCap,volume24h,liquidityUsd,priceChange24h,poolCount,ageDays}
   const reasons=[]; let risk=0;
-  if(!t||!t.known){return{decision:'BLOCK',risk:100,marketRisk:100,media:{score:0,risk:100,weight:MEDIA_RISK_WEIGHT,weights:{...MEDIA_WEIGHTS},components:[],unknownFields:['all'],label:'unknown media footprint'},capSol:0,reasons:['Token not found in CoinGecko data — unknown mint blocked before signing.']}}
+  if(!t||!t.known){return{decision:'BLOCK',risk:100,marketRisk:100,media:{score:0,risk:100,weight:MEDIA_RISK_WEIGHT,weights:{...MEDIA_WEIGHTS},components:[],unknownFields:['all'],label:'unknown media footprint'},capSol:0,warnings:buildWarnings(t),reasons:['Token not found in CoinGecko data — unknown mint blocked before signing.']}}
   const liq=t.liquidityUsd??0, vol=t.volume24h??0, mc=t.marketCap??0, ch=Math.abs(t.priceChange24h??0);
   if(liq<10000){risk+=40;reasons.push(`Liquidity $${fmt(liq)} is critically thin (<$10k).`)}
   else if(liq<100000){risk+=25;reasons.push(`Liquidity $${fmt(liq)} is thin (<$100k).`)}
@@ -65,7 +131,7 @@ export function scoreToken(t){
   reasons.push(`Media analysis ${media.score}/100 (${media.label}, 20% of total risk)${media.unknownFields.length?'; unknown fields scored 0: '+media.unknownFields.join(', '):''}.`);
   const decision=risk>=45?'BLOCK':risk>=25?'CAUTION':'SIGN';
   const capSol=decision==='BLOCK'?0:decision==='CAUTION'?0.25:2;
-  return{decision,risk,marketRisk,media,capSol,reasons};
+  return{decision,risk,marketRisk,media,capSol,warnings:buildWarnings(t),reasons};
 }
 export function fmt(n){return Number(n||0).toLocaleString('en-US',{maximumFractionDigits:0})}
 export function receiptPayload({mint,symbol,decision,risk,capSol,source,ts,mediaScore}){
@@ -94,7 +160,7 @@ export async function verifyReceipt(r){
 export const PRESETS={
   healthy:{label:'Healthy — USDC (live CoinGecko)',mint:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'},
   sol:{label:'Healthy — Wrapped SOL (live CoinGecko)',mint:'So11111111111111111111111111111111111111112'},
-  risky:{label:'Risky — thin-pool demo scenario',mint:'7xKzDemoThinPool1111111111111111111111111',demo:{known:true,symbol:'THIN',priceUsd:0.00042,marketCap:180000,volume24h:1200,liquidityUsd:3400,priceChange24h:-63,poolCount:1,ageDays:2,media:{watchlistUsers:12,sentimentUpPct:88,categories:['Meme'],links:{},marketCapRank:null,trendingRank:null}}},
+  risky:{label:'Risky — thin-pool demo scenario',mint:'7xKzDemoThinPool1111111111111111111111111',demo:{known:true,symbol:'THIN',priceUsd:0.00042,marketCap:180000,volume24h:1200,liquidityUsd:3400,priceChange24h:-63,poolCount:1,ageDays:2,media:{watchlistUsers:12,sentimentUpPct:88,categories:['Meme'],links:{},marketCapRank:null,trendingRank:null},authorities:{verified:true,exists:true,mintAuthority:'DemoMintAuthority1111111111111111111111',freezeAuthority:'DemoFreezeAuthority11111111111111111111',extensions:[]}}},
   unknown:{label:'Unknown mint — must block',mint:'11111111111111111111111111111111'}
 };
 export async function fetchCoinGecko(mint,fetchFn=fetch){
@@ -108,7 +174,7 @@ export async function fetchCoinGecko(mint,fetchFn=fetch){
   try{const tr=await fetchFn('https://api.coingecko.com/api/v3/search/trending',{headers:{accept:'application/json'}});
     if(tr.ok){const td=await tr.json();const hit=(td.coins||[]).find(c=>c.item&&c.item.id===d.id);
       if(hit)trendingRank=hit.item.score??null;}}catch{/* unknown */}
-  return {known:true,symbol:(d.symbol||'').toUpperCase(),name:d.name,priceUsd:md.current_price?.usd,
+  const token={known:true,symbol:(d.symbol||'').toUpperCase(),name:d.name,priceUsd:md.current_price?.usd,
     marketCap:md.market_cap?.usd,volume24h:md.total_volume?.usd,
     // CoinGecko coin endpoint has no Solana pool liquidity; use market cap depth proxy, labelled in UI.
     liquidityUsd:md.market_cap?.usd?md.market_cap.usd*0.08:0,liquidityIsProxy:true,
@@ -118,4 +184,6 @@ export async function fetchCoinGecko(mint,fetchFn=fetch){
       links:{homepage:first(L.homepage),whitepaper:first(L.whitepaper),chat:first(L.chat_url),forum:first(L.official_forum_url),
         twitter:L.twitter_screen_name||null,telegram:L.telegram_channel_identifier||null,
         github:first(L.repos_url?.github)}}};
+  token.authorities=await fetchMintAuthorities(mint,fetchFn);
+  return token;
 }

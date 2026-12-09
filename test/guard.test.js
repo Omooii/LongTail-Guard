@@ -35,3 +35,26 @@ test('coingecko mapping includes media + trending',async()=>{const stub=async(ur
    market_data:{current_price:{usd:1},market_cap:{usd:6e10},total_volume:{usd:2e8},price_change_percentage_24h:0.01}})};
  const t=await fetchCoinGecko(PRESETS.healthy.mint,stub);assert.equal(t.media.watchlistUsers,263426);assert.equal(t.media.trendingRank,2);
  assert.ok(scoreMedia(t).score>=70);assert.equal(scoreToken(t).decision,'SIGN')});
+import {buildWarnings,fetchMintAuthorities} from '../guard.js';
+test('unknown token warnings: unknown + unverified honeypot/authority',()=>{const w=buildWarnings({known:false});
+ assert.ok(w.some(x=>x.code==='unknown-token'&&x.level==='critical'));
+ assert.ok(w.some(x=>x.code==='honeypot-unverified'&&x.evidenceStatus==='unverified'))});
+test('risky preset: thin liquidity, no website, honeypot indicators not confirmed',()=>{const w=buildWarnings(PRESETS.risky.demo);
+ assert.ok(w.some(x=>x.code==='thin-liquidity'));
+ assert.ok(w.some(x=>x.code==='no-website'));
+ const h=w.find(x=>x.code==='honeypot-indicators');assert.ok(h);assert.match(h.title,/NOT a confirmed honeypot/);assert.equal(h.evidenceStatus,'indicator');
+ assert.ok(w.some(x=>x.code==='freeze-authority'&&x.evidenceStatus==='verified'));
+ assert.ok(w.some(x=>x.code==='mint-authority'&&x.evidenceStatus==='verified'))});
+test('renounced authorities verified info, domain unverified note',()=>{const w=buildWarnings({known:true,liquidityUsd:5e8,volume24h:2e8,poolCount:5,ageDays:900,priceChange24h:0.1,
+ media:{links:{homepage:'https://example.com'}},authorities:{verified:true,exists:true,mintAuthority:null,freezeAuthority:null,extensions:[]}});
+ assert.ok(w.some(x=>x.code==='mint-authority-none'));assert.ok(w.some(x=>x.code==='freeze-authority-none'));
+ assert.ok(w.some(x=>x.code==='domain-unverified'&&x.evidenceStatus==='unverified'));
+ assert.ok(!w.some(x=>x.code==='honeypot-indicators'))});
+test('suspicious domain + unverified authority labelled',()=>{const w=buildWarnings({known:true,liquidityUsd:5e8,volume24h:2e8,poolCount:5,ageDays:900,
+ media:{links:{homepage:'http://xn--exmple-cua.com'}}});
+ assert.ok(w.some(x=>x.code==='suspicious-domain'));assert.ok(w.some(x=>x.code==='authority-unverified'))});
+test('fetchMintAuthorities parses RPC jsonParsed',async()=>{const stub=async()=>({ok:true,json:async()=>({result:{value:{owner:'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+ data:{parsed:{info:{mintAuthority:'Auth111',freezeAuthority:null,decimals:6,extensions:[{extension:'transferFeeConfig'}]}}}}}})});
+ const a=await fetchMintAuthorities('mint',stub);assert.equal(a.verified,true);assert.equal(a.mintAuthority,'Auth111');assert.equal(a.freezeAuthority,null);
+ assert.deepEqual(a.extensions,['transferFeeConfig'])});
+test('fetchMintAuthorities failure is unverified, not safe',async()=>{const a=await fetchMintAuthorities('mint',async()=>{throw new Error('down')});assert.equal(a.verified,false)});

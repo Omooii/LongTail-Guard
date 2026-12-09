@@ -43,7 +43,14 @@ memo transaction signed by the user's wallet.
 
 ## Run
 Static site, no build: open `index.html` via any static server.
-Tests: `npm test` (Node built-in runner, 16 tests).
+Explicit warnings (each labelled verified / indicator / unverified):
+website/domain risk (no homepage, non-HTTPS, punycode/IP host, exact-domain
+check), honeypot **indicators only — never claimed confirmed, sellability not
+tested**, mint/freeze authority verified on-chain via Solana public RPC
+`getAccountInfo` jsonParsed when available (incl. Token-2022 extensions),
+thin liquidity, and unknown token (fail-closed block).
+
+Tests: `npm test` (Node built-in runner, 22 tests).
 
 ## Honest status
 - Repo: https://github.com/Omooii/LongTail-Guard
