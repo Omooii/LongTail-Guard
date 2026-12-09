@@ -40,4 +40,4 @@
 - Audit fixes: critical on-chain/sell signals force BLOCK/CAUTION, weights
   70/20/10, receipt expiry + honest self-signed trust limit, 8s fetch
   timeouts, AI-agent GET /api/guard JSON endpoint, ?mint= deep link,
-  copy/export receipt, CI Node 18/20/22, tests 61/61.
+  copy/export receipt, CI workflow local only (403 on push), tests 61/61.

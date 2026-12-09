@@ -34,6 +34,6 @@
 
 - External audit 9 Dec verified/fixed: critical-signal BLOCK/CAUTION forcing,
   70/20/10 weights, receipt expiry/canonical/trust limit, fetch timeouts,
-  proxy IP/eviction, /api/guard agent endpoint, ?mint= + copy/export, CI.
+  proxy IP/eviction, /api/guard agent endpoint, ?mint= + copy/export; CI workflow local only, push blocked 403.
   Tests 61/61. Remaining: backend deploy + key entry (Tatang), Pages backend
   URL unset, no Ed25519/devnet memo, per-instance cache not durable.

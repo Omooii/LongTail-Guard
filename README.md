@@ -116,7 +116,7 @@ as safety — and repeated manipulation/conflicts force at least CAUTION.
   `COINGECKO_API_KEY` is set server-side, else public data. Key never returned.
 - Proxy: Vercel IP headers preferred over spoofable x-forwarded-for; in-memory
   cache/rate state pruned + capped (still per-instance best-effort, not durable).
-- CI: GitHub Actions runs `npm test` on Node 18/20/22.
+- CI workflow prepared locally (Node 18/20/22) but NOT pushed: GitHub App returned 403 for workflow files.
 - Still honest limits: GitHub Pages demo uses public API until
   `LONGTAIL_BACKEND_URL` points at the Vercel deployment; receipt is ECDSA
   P-256 demo, not Ed25519/devnet Memo; public RPC rate limits can still
