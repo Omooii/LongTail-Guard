@@ -1,0 +1,45 @@
+# LongTail Guard — Sign or Block
+
+Paste a Solana token mint. CoinGecko market data scores the risk **before** any
+signature: a healthy token earns a signed guard receipt with a safe position
+cap; a risky or unknown token is **blocked before signing** — no receipt is
+created. The block is the action.
+
+![LongTail Guard sign-or-block demo](demo.svg)
+
+Built during the CoinGecko × Superteam **Long Tail Hackathon** (Dec 2026),
+AI Agents / Trading track fit. Solo builder: Tatang (AbiTatang).
+
+## Demo flow (under 3 minutes)
+1. Tap **Healthy: USDC** → live CoinGecko data → risk score → ✅ SAFE TO SIGN →
+   signed receipt appears → **Verify receipt signature** ✅.
+2. Tap **Risky thin pool** → 🚨 risk reasons listed → ⛔ BLOCKED BEFORE SIGNING,
+   cap 0 SOL, no receipt.
+3. Tap **Unknown mint** → fail-closed block. Paste any real mint to check it live.
+
+## How CoinGecko is used (core, not decoration)
+- `GET https://api.coingecko.com/api/v3/coins/solana/contract/{mint}` (public,
+  no key for the demo; `.env.example` shows where an Analyst key would go).
+- Price, market cap, 24h volume and 24h change drive the risk score and the
+  safe position cap in SOL. Unknown/failed lookup = fail-closed BLOCK.
+- Honest limit: the coin endpoint has no Solana pool liquidity, so liquidity is
+  a labelled market-cap depth proxy in the UI. The risky preset is a labelled
+  demo scenario. Data attribution: **CoinGecko**.
+
+## Solana meaning
+The guard receipt binds mint, symbol, decision, risk, cap, data source and
+timestamp, SHA-256 hashed and signed with an ephemeral in-browser demo key
+(ECDSA P-256). It is a **devnet-style demo receipt**: no real funds, no mainnet
+signing, key never stored. Production path: same payload as a Solana devnet
+memo transaction signed by the user's wallet.
+
+## Run
+Static site, no build: open `index.html` via any static server.
+Tests: `npm test` (Node built-in runner, 8 tests).
+
+## Honest status
+- Repo: https://github.com/Omooii/LongTail-Guard
+- Video: https://youtube.com/shorts/xP66Y5hmwgM
+- Live demo: https://omooii.github.io/LongTail-Guard/ (verify after Pages deploy)
+- Not financial advice. Risk model is a transparent heuristic, not an audit of
+  any token contract.

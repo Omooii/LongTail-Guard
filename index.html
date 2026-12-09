@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LongTail Guard — Sign or Block</title>
+<meta name="description" content="Paste a Solana mint. CoinGecko data scores the risk. Healthy tokens get a signed guard receipt; risky tokens are blocked before signing.">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#0b1020;color:#eef2ff}
+main{max-width:560px;margin:auto;padding:20px 16px 48px}h1{font-size:30px;margin:8px 0 4px}.sub{color:#aab4d4;line-height:1.5}
+.card{background:#151c33;border:1px solid #26315a;border-radius:16px;padding:16px;margin:14px 0}
+label{font-weight:700;display:block;margin-bottom:8px}input{width:100%;padding:14px;border-radius:12px;border:1px solid #33427a;background:#0b1020;color:#fff;font-size:15px}
+button{width:100%;padding:15px;border:0;border-radius:12px;background:#22c55e;color:#04120a;font-weight:800;font-size:16px;margin-top:12px;cursor:pointer}
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:8px}.presets button{background:#1e2a4d;color:#dbe4ff;font-size:13px;padding:12px 8px}
+.badge{display:inline-block;padding:6px 12px;border-radius:999px;font-weight:800}.sign{background:#14532d;color:#86efac}.block{background:#5b1220;color:#fda4af}.caution{background:#5a3b08;color:#fcd34d}
+.meter{height:12px;background:#26315a;border-radius:99px;overflow:hidden}.meter i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#eab308,#ef4444)}
+pre{white-space:pre-wrap;word-break:break-all;background:#0b1020;padding:12px;border-radius:12px;font-size:12px}
+.small{font-size:13px;color:#aab4d4;line-height:1.5}li{margin:6px 0}
+</style></head><body><main>
+<p class="small">SOLANA × COINGECKO · LONG TAIL HACKATHON</p>
+<h1>🛡️ LongTail Guard</h1>
+<p class="sub"><b>Sign or block.</b> Paste a Solana mint. CoinGecko market data scores the risk first — a healthy token earns a signed guard receipt, a risky token is <b>blocked before signing</b>. Demo receipt only: ephemeral key, no real funds, no mainnet signing.</p>
+<div class="card"><label for="mint">Solana token mint</label>
+<input id="mint" placeholder="Paste mint address…" autocomplete="off" spellcheck="false">
+<div class="presets">
+<button data-preset="healthy">✅ Healthy: USDC</button><button data-preset="sol">✅ Healthy: SOL</button>
+<button data-preset="risky">🚨 Risky thin pool</button><button data-preset="unknown">⛔ Unknown mint</button></div>
+<button id="run">Check risk → sign or block</button>
+<p class="small" id="status" aria-live="polite"></p></div>
+<div class="card" id="result" hidden></div>
+<div class="card" id="receiptCard" hidden><h2>Signed guard receipt</h2><pre id="receipt"></pre>
+<button id="verify">Verify receipt signature</button><p class="small" id="verifyOut"></p></div>
+<p class="small">Data: CoinGecko public API (no key) via <code>/coins/solana/contract/{mint}</code>; liquidity shown as a labelled market-cap depth proxy when pool data is unavailable. Risky preset is a labelled demo scenario. Not financial advice.</p>
+</main>
+<script type="module">
+import {validMint,scoreToken,receiptPayload,signReceipt,verifyReceipt,PRESETS,fetchCoinGecko,fmt} from './guard.js';
+const $=id=>document.getElementById(id);const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); let lastReceipt=null, presetDemo=null;
+document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{const p=PRESETS[b.dataset.preset];$('mint').value=p.mint;presetDemo=p.demo||null;$('run').click();});
+$('mint').addEventListener('input',()=>presetDemo=null);
+$('run').onclick=async()=>{
+  const mint=$('mint').value.trim(); $('receiptCard').hidden=true;
+  if(!validMint(mint)){$('status').textContent='⚠️ That is not a valid Solana mint address (base58, 32–44 chars). Blocked.';return;}
+  $('status').textContent='Fetching CoinGecko data…';
+  let token,source;
+  if(presetDemo){token=presetDemo;source='Labelled demo scenario (thin pool)';}
+  else{try{token=await fetchCoinGecko(mint);source=token.source;}
+    catch(e){token={known:false};source='CoinGecko lookup failed / token unknown — fail-closed block';}}
+  const s=scoreToken(token);
+  const cls=s.decision==='SIGN'?'sign':s.decision==='BLOCK'?'block':'caution';
+  $('result').hidden=false;
+  $('result').innerHTML=`<span class="badge ${cls}">${s.decision==='BLOCK'?'⛔ BLOCKED BEFORE SIGNING':s.decision==='SIGN'?'✅ SAFE TO SIGN':'⚠️ CAUTION — SMALL CAP ONLY'}</span>
+  <h2>${esc(token.symbol||'Unknown token')} · risk ${s.risk}/100</h2><div class="meter"><i style="width:${s.risk}%"></i></div>
+  <p>Price: ${token.priceUsd?'$'+token.priceUsd:'—'} · Market cap: $${fmt(token.marketCap)} · 24h volume: $${fmt(token.volume24h)}<br>
+  Liquidity${token.liquidityIsProxy?' (depth proxy)':''}: $${fmt(token.liquidityUsd)} · 24h change: ${token.priceChange24h??'—'}%<br>
+  <b>Safe position cap: ${s.capSol} SOL</b> · Source: ${esc(source)}</p>
+  <ul>${s.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>`;
+  $('status').textContent='';
+  if(s.decision!=='BLOCK'){
+    lastReceipt=await signReceipt(receiptPayload({mint,symbol:token.symbol,decision:s.decision,risk:s.risk,capSol:s.capSol,source}));
+    $('receipt').textContent=JSON.stringify(lastReceipt,null,2);$('receiptCard').hidden=false;$('verifyOut').textContent='';
+  } else {
+    lastReceipt=null;$('result').innerHTML+='<p><b>No receipt was signed.</b> The block is the action.</p>';
+  }
+};
+$('verify').onclick=async()=>{if(lastReceipt)$('verifyOut').textContent=(await verifyReceipt(lastReceipt))?'✅ Signature and hash verified.':'❌ Verification failed.';};
+</script></body></html>

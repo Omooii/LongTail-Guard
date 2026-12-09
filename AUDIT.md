@@ -1,0 +1,10 @@
+# Audit (AI-assisted self-audit, 9 Dec 2026 — not an independent auditor)
+- No wallet connection, no private keys, no funds, no mainnet signing. Receipt
+  key is ephemeral, generated per receipt, never persisted.
+- Fail-closed: invalid mint, unknown token, or CoinGecko error → BLOCK, cap 0.
+- XSS: API/demo strings are HTML-escaped before insertion (esc()).
+- No secrets in repo; .env.example is placeholder only. No analytics/tracking.
+- Risk heuristic is transparent in guard.js; liquidity proxy and demo preset
+  are labelled in UI and README — no fabricated live data.
+- Tests 8/8: mint validation, sign/block paths, unknown fail-closed, volatility,
+  receipt sign/verify + tamper rejection, CoinGecko mapping + error path.

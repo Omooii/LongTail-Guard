@@ -1,0 +1,13 @@
+import test from 'node:test';import assert from 'node:assert';
+import {validMint,scoreToken,receiptPayload,signReceipt,verifyReceipt,PRESETS,fetchCoinGecko} from '../guard.js';
+test('mint validation',()=>{assert.ok(validMint(PRESETS.healthy.mint));assert.ok(!validMint('not a mint!!'));assert.ok(!validMint(''))});
+test('healthy token signs with cap',()=>{const s=scoreToken({known:true,liquidityUsd:5e8,volume24h:2e8,marketCap:6e10,priceChange24h:0.1,poolCount:5,ageDays:900});assert.equal(s.decision,'SIGN');assert.ok(s.capSol>0)});
+test('thin pool blocked, cap zero',()=>{const s=scoreToken(PRESETS.risky.demo);assert.equal(s.decision,'BLOCK');assert.equal(s.capSol,0)});
+test('unknown token fail-closed block',()=>{assert.equal(scoreToken({known:false}).decision,'BLOCK');assert.equal(scoreToken(null).risk,100)});
+test('extreme move raises risk',()=>{const a=scoreToken({known:true,liquidityUsd:2e6,volume24h:2e5,marketCap:1e8,priceChange24h:2,poolCount:3,ageDays:300});
+const b=scoreToken({known:true,liquidityUsd:2e6,volume24h:2e5,marketCap:1e8,priceChange24h:-80,poolCount:3,ageDays:300});assert.ok(b.risk>a.risk)});
+test('signed receipt verifies, tamper fails',async()=>{const r=await signReceipt(receiptPayload({mint:PRESETS.healthy.mint,symbol:'USDC',decision:'SIGN',risk:5,capSol:2,source:'test'}));
+assert.ok(await verifyReceipt(r));const t=structuredClone(r);t.payload.capSol=999;assert.ok(!(await verifyReceipt(t)))});
+test('coingecko mapping with stub fetch',async()=>{const stub=async()=>({ok:true,json:async()=>({symbol:'usdc',name:'USDC',market_data:{current_price:{usd:1},market_cap:{usd:6e10},total_volume:{usd:2e8},price_change_percentage_24h:0.01}})});
+const t=await fetchCoinGecko(PRESETS.healthy.mint,stub);assert.equal(t.symbol,'USDC');assert.ok(t.liquidityIsProxy);assert.equal(scoreToken(t).decision,'SIGN')});
+test('coingecko error throws for fail-closed handling',async()=>{await assert.rejects(()=>fetchCoinGecko('x',async()=>({ok:false,status:404})))});
