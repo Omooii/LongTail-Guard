@@ -13,6 +13,8 @@ Built during the CoinGecko × Superteam **Long Tail Hackathon** (Dec 2026),
 AI Agents / Trading track fit. Solo builder: Tatang (AbiTatang).
 
 ## Demo flow (under 3 minutes)
+Input is the **token mint address (bukan wallet address)** — paste the Solana
+token mint, not a wallet address. **No wallet connect needed.**
 1. Tap **Healthy: USDC** → live CoinGecko data → risk score → ✅ SAFE TO SIGN →
    signed receipt appears → **Verify receipt signature** ✅.
 2. Tap **Risky thin pool** → 🚨 risk reasons listed → ⛔ BLOCKED BEFORE SIGNING,
@@ -78,7 +80,7 @@ heat can never unblock an unknown token. Source + observed timestamp shown;
 CoinGecko's Solana Ecosystem category currently returns null market data, so
 Solana Meme/Meme categories are used and the null is labelled, never invented.
 
-Tests: `npm test` (Node built-in runner, 49 tests incl. proxy key-safety).
+Tests: `npm test` (Node built-in runner, 50 tests incl. proxy key-safety and UI mint-vs-wallet wording).
 
 Data integrity principle: accurate, clean, unmanipulated data only.
 CoinGecko is cross-checked against GeckoTerminal pool volume/reserve/price,

@@ -18,15 +18,16 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;b
 </style></head><body><main>
 <p class="small">SOLANA × COINGECKO · LONG TAIL HACKATHON</p>
 <h1>🛡️ LongTail Guard</h1>
-<p class="sub"><b>Sign or block.</b> Paste a Solana mint. CoinGecko market + media data scores the risk first — a healthy token earns a signed guard receipt, a risky token is <b>blocked before signing</b>. Demo receipt only: ephemeral key, no real funds, no mainnet signing.</p>
+<p class="sub"><b>Sign or block.</b> Paste a Solana <b>token mint address</b> (bukan wallet address). <b>No wallet connect needed.</b> CoinGecko market + media data scores the risk first — a healthy token earns a signed guard receipt, a risky token is <b>blocked before signing</b>. Demo receipt only: ephemeral key, no real funds, no mainnet signing.</p>
 <div class="warn" role="alert"><h2>🚨 TOKEN RISK WARNING — read before you sign</h2>
 <p>Thin liquidity, unknown mints, fake website/domain, honeypot indicators, active mint/freeze authority, holder concentration, young pool, failed sell simulation, fake media, sudden liquidity drop, stale data, overheated Solana/memecoin hype, manipulated/inconsistent data, and weak media footprint can mean a token is unsafe or a scam. This guard checks market risk <b>plus weighted media analysis</b> first and <b>blocks before signing</b> when risk is high. Unknown token = blocked. Demo only, no real funds.</p></div>
-<div class="card"><label for="mint">Solana token mint</label>
-<input id="mint" placeholder="Paste mint address…" autocomplete="off" spellcheck="false">
+<div class="card"><label for="mint">Token mint address (bukan wallet address)</label>
+<p class="small" id="mintHelp">Paste alamat mint token Solana di sini — bukan alamat wallet. No wallet connect needed / tidak perlu connect wallet.</p>
+<input id="mint" placeholder="Paste token mint address…" autocomplete="off" spellcheck="false" aria-describedby="mintHelp">
 <div class="presets">
 <button data-preset="healthy">✅ Healthy: USDC</button><button data-preset="sol">✅ Healthy: SOL</button>
 <button data-preset="risky">🚨 Risky thin pool</button><button data-preset="unknown">⛔ Unknown mint</button></div>
-<button id="run">Check risk → sign or block</button>
+<button id="run">Check token risk → sign or block</button>
 <p class="small" id="status" aria-live="polite"></p></div>
 <div class="card" id="result" hidden></div>
 <div class="card" id="receiptCard" hidden><h2>Signed guard receipt</h2><pre id="receipt"></pre>

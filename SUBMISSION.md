@@ -6,6 +6,8 @@
 - Video: https://youtube.com/shorts/xP66Y5hmwgM
 - Built during hackathon: entire app built 9 Dec 2026 after Tatang approved
   the sign-or-block action; no prior code reused.
+- UI input labelled **Token mint address (bukan wallet address)** with helper
+  to paste the Solana token mint — no wallet connect needed.
 - CoinGecko: public API /coins/solana/contract/{mint} + /search/trending;
   optional secure Vercel backend proxy (api/coingecko.js) for Analyst data:
   key only in COINGECKO_API_KEY env, sent server-side as x-cg-pro-api-key to
