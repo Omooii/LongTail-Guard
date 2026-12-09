@@ -12,6 +12,10 @@
 - Honeypot is never claimed confirmed: indicators only, sellability untested.
   Authority claims only when Solana RPC jsonParsed verifies them; RPC failure
   is labelled unverified, not safe. Domain listing is not proof of ownership.
-- Tests 22/22: mint validation, sign/block paths, unknown fail-closed, volatility,
+- Provenance: every signal carries source/observedAt/freshness/confidence/
+  coverage; stale/missing critical signals BLOCK. Jupiter quote is not an
+  executed sell; holder largest accounts may be pools/CEX; pool coverage is
+  returned top pools only; RDAP may be unavailable for some TLDs.
+- Tests 30/30: mint validation, sign/block paths, unknown fail-closed, volatility,
   receipt sign/verify + tamper rejection, CoinGecko mapping + error path, media
   weights/strong/weak/missing/trending, warning-before-input UI order.

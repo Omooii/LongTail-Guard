@@ -78,6 +78,49 @@ export function buildWarnings(t={}){
         add('high','token2022-extension',`Token-2022 extension: ${ext}`,'This extension can affect transfers/fees/control. Verified on-chain; review before signing.','verified');
     }
   } else add('medium','authority-unverified','Mint/freeze authority unverified','Solana RPC check unavailable or not run — authority status is unknown, not safe.','unverified');
+
+  // Holder concentration
+  const h=t.holders;
+  if(h?.verified){
+    if(h.top10Pct>50)add('high','holder-concentration','High holder concentration',`Top 10 accounts hold ${h.top10Pct}% of supply (top 1: ${h.top1Pct}%). ${h.caveat||''}`,'verified');
+    else if(h.top10Pct>30)add('medium','holder-concentration','Moderate holder concentration',`Top 10 accounts hold ${h.top10Pct}% of supply (top 1: ${h.top1Pct}%). ${h.caveat||''}`,'verified');
+    else add('info','holder-concentration','Holder concentration checked',`Top 10 accounts hold ${h.top10Pct}% of supply. ${h.caveat||''}`,'verified');
+  } else if(h)add('medium','holder-unverified','Holder concentration unverified','Largest-holder data unavailable — concentration unknown, not safe.','unverified');
+  // Pool age / sudden liquidity change
+  const pool=t.pool;
+  if(pool?.verified){
+    if(pool.poolAgeDays!==null&&pool.poolAgeDays<7)add('high','young-pool','Very young main pool',`Main pool ${pool.mainPool||''} created ${pool.poolCreatedAt} (${pool.poolAgeDays} days old, among returned top pools).`,'verified');
+    else if(pool.poolAgeDays!==null)add('info','pool-age','Pool age checked',`Main pool age ${pool.poolAgeDays} days (created ${pool.poolCreatedAt}); coverage: returned top pools only.`,'verified');
+    if(pool.buys24h!==null&&pool.sells24h!==null&&pool.sells24h>Math.max(20,pool.buys24h*3))
+      add('high','sudden-liquidity','Sudden sell pressure / liquidity warning',`24h sells ${pool.sells24h} vs buys ${pool.buys24h} on main pool — possible liquidity exit. Indicator only.`,'indicator');
+  } else if(pool)add('medium','pool-unverified','Pool age/liquidity unverified','GeckoTerminal pool data unavailable — pool age and real reserve unknown.','unverified');
+  if(t.liquidityChangePct24h!==null&&t.liquidityChangePct24h!==undefined&&t.liquidityChangePct24h<=-30)
+    add('critical','sudden-liquidity','Sudden liquidity drop',`Liquidity changed ${t.liquidityChangePct24h}% in 24h.`,'indicator');
+  // Sell simulation (Jupiter quote)
+  const sell=t.sellSim;
+  if(sell?.verified&&sell.routeFound===false)add('critical','sell-simulation','Sell simulation: no route quoted','Jupiter quoted no sell route for 1 token. Strong honeypot/illiquidity indicator — still not a confirmed honeypot.','indicator');
+  else if(sell?.verified&&sell.routeFound){
+    if(sell.priceImpactPct>10)add('high','sell-simulation','Sell simulation: high price impact',`Jupiter quote price impact ${sell.priceImpactPct}% selling 1 token. Quote only, not an executed sell.`,'indicator');
+    else add('info','sell-simulation','Sell simulation: route quoted',`Jupiter quoted a sell route for 1 token (price impact ${sell.priceImpactPct}%). Quote only — not proof a real sell will succeed.`,'indicator');
+  } else if(sell)add('medium','sell-unverified','Sell simulation unverified','Jupiter quote unavailable — sellability unknown, not safe.','unverified');
+  // Website age
+  const dom=t.domain;
+  if(dom?.verified){
+    if(dom.ageDays<30)add('high','young-domain','Very young website domain',`${dom.domain} registered ${dom.registeredAt} (${dom.ageDays} days ago, RDAP). New domains are a scam indicator.`,'verified');
+    else if(dom.ageDays<180)add('medium','young-domain','Young website domain',`${dom.domain} registered ${dom.registeredAt} (${dom.ageDays} days ago, RDAP).`,'verified');
+    else add('info','domain-age','Website domain age checked',`${dom.domain} registered ${dom.registeredAt} (${dom.ageDays} days ago, RDAP). Age alone does not prove legitimacy.`,'verified');
+  } else if(dom&&home)add('medium','domain-age-unverified','Website age unverified',`RDAP age unavailable for ${dom.domain||'listed domain'} — age unknown, not safe.`,'unverified');
+  // Fake media account indicators (derived, low confidence)
+  const med=t.media||{}; const fake=[];
+  if((med.sentimentUpPct??0)>=85&&(med.watchlistUsers??1e9)<1000)fake.push('very high sentiment with tiny watchlist');
+  if((med.watchlistUsers??1e9)<100&&med.trendingRank!==null&&med.trendingRank!==undefined)fake.push('trending despite tiny watchlist');
+  if(!home&&(med.sentimentUpPct??0)>=70)fake.push('hype sentiment with no official website');
+  if(fake.length)add('medium','fake-media','Fake/bot media indicators',`Indicators: ${fake.join(', ')}. Derived from public CoinGecko fields only — not proof accounts are fake.`,'indicator');
+  // Freshness / coverage
+  for(const sig of (t.signals||[])){
+    if(sig.critical&&(sig.freshness!=='live'))
+      add('critical','stale-critical',`Stale/missing critical data: ${sig.label}`,`Source ${sig.source}; observed ${sig.observedAt||'unknown'}; freshness ${sig.freshness}; confidence ${sig.confidence}; coverage ${sig.coverage}. Fail-closed.`,'unverified');
+  }
   // Honeypot indicators — never claim confirmed honeypot without a sell test
   const ind=[];
   if(a?.verified&&a.freezeAuthority)ind.push('active freeze authority');
@@ -87,6 +130,9 @@ export function buildWarnings(t={}){
   if((t.ageDays??999)<7)ind.push('token/pool under 7 days old');
   if(!home)ind.push('no official website');
   if(Math.abs(t.priceChange24h??0)>50)ind.push('extreme 24h price move');
+  if(t.sellSim?.verified&&t.sellSim.routeFound===false)ind.push('no Jupiter sell route quoted');
+  if(t.holders?.verified&&t.holders.top10Pct>50)ind.push('top-10 holders >50%');
+  if(t.pool?.verified&&t.pool.poolAgeDays!==null&&t.pool.poolAgeDays<7)ind.push('main pool under 7 days');
   if(ind.length>=2)add('high','honeypot-indicators','Honeypot indicators present — NOT a confirmed honeypot',
     `Indicators: ${ind.join(', ')}. Sellability was NOT tested, so this is not proof of a honeypot — but do not sign until you can verify you can sell.`,'indicator');
   else add('info','honeypot-none','No strong honeypot indicators in available data',
@@ -105,6 +151,90 @@ export async function fetchMintAuthorities(mint,fetchFn=fetch){
     return{verified:true,exists:true,owner:v.owner,mintAuthority:info.mintAuthority??null,
       freezeAuthority:info.freezeAuthority??null,decimals:info.decimals??null,
       extensions:(info.extensions||[]).map(e=>e.extension).filter(Boolean),source:'Solana public RPC getAccountInfo (jsonParsed)'};
+  }catch{return{verified:false}}
+}
+
+
+// ---- Latest-data signals: source, timestamp/freshness, confidence/coverage ----
+// Stale/missing risk-critical signals warn and fail closed (see scoreToken).
+export function freshnessOf(observedAt,now=Date.now()){
+  if(!observedAt)return'stale/missing';
+  const ageH=(now-new Date(observedAt).getTime())/36e5;
+  if(!Number.isFinite(ageH)||ageH<0)return'stale/missing';
+  return ageH<=24?'live':ageH<=24*7?'stale':'very stale';
+}
+export function signal(key,label,source,observedAt,confidence,coverage,valueSummary,critical=false){
+  const freshness=freshnessOf(observedAt);
+  return{key,label,source,observedAt:observedAt||null,fetchedAt:new Date().toISOString(),freshness,confidence,coverage,valueSummary,critical};
+}
+const RPC='https://api.mainnet-beta.solana.com';
+async function rpc(fetchFn,method,params){
+  const res=await fetchFn(RPC,{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+  if(!res.ok)throw new Error('RPC '+res.status);
+  const d=await res.json(); if(d.error)throw new Error('RPC error'); return d.result;
+}
+export async function fetchHolderConcentration(mint,fetchFn=fetch){
+  try{
+    const [largest,supply]=await Promise.all([
+      rpc(fetchFn,'getTokenLargestAccounts',[mint,{commitment:'confirmed'}]),
+      rpc(fetchFn,'getTokenSupply',[mint,{commitment:'confirmed'}])]);
+    const total=Number(supply?.value?.uiAmount); const rows=largest?.value||[];
+    if(!total||!rows.length)return{verified:false};
+    const pct=n=>Math.round(rows.slice(0,n).reduce((a,r)=>a+Number(r.uiAmount||0),0)/total*1000)/10;
+    return{verified:true,top1Pct:pct(1),top10Pct:pct(10),accountsReturned:rows.length,slot:largest.context?.slot??null,
+      source:'Solana RPC getTokenLargestAccounts + getTokenSupply',caveat:'Largest accounts may include pools/CEX wallets'};
+  }catch{return{verified:false}}
+}
+export async function fetchPoolData(mint,fetchFn=fetch){
+  try{
+    const res=await fetchFn(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/${encodeURIComponent(mint)}/pools?page=1`,
+      {headers:{accept:'application/json'}});
+    if(!res.ok)return{verified:false};
+    const d=await res.json(); const pools=(d.data||[]).map(x=>x.attributes).filter(Boolean);
+    if(!pools.length)return{verified:false,poolCount:0};
+    const main=[...pools].sort((a,b)=>Number(b.volume_usd?.h24||0)-Number(a.volume_usd?.h24||0))[0];
+    const oldest=pools.map(x=>x.pool_created_at).filter(Boolean).sort()[0]||null;
+    const ageDays=main.pool_created_at?Math.floor((Date.now()-new Date(main.pool_created_at))/864e5):null;
+    const tx=main.transactions?.h24||{};
+    return{verified:true,poolCount:pools.length,mainPool:main.name,mainPoolAddress:main.address,
+      reserveUsd:Number(main.reserve_in_usd)||null,volume24h:Number(main.volume_usd?.h24)||null,
+      poolCreatedAt:main.pool_created_at||null,poolAgeDays:ageDays,oldestReturnedPoolAt:oldest,
+      buys24h:tx.buys??null,sells24h:tx.sells??null,
+      source:'GeckoTerminal public API (top pools page 1)',coverage:'oldest/main among returned top pools only'};
+  }catch{return{verified:false}}
+}
+export async function fetchSellSimulation(mint,decimals,fetchFn=fetch){
+  // Jupiter quote only — a quote is NOT an executed sell and does NOT confirm/deny a honeypot.
+  try{
+    if(decimals===null||decimals===undefined)return{verified:false,reason:'decimals unknown'};
+    const amount=String(10**Number(decimals)); // sell 1 token
+    const qs=new URLSearchParams({inputMint:mint,outputMint:'So11111111111111111111111111111111111111112',amount,slippageBps:'100'});
+    const res=await fetchFn(`https://lite-api.jup.ag/swap/v1/quote?${qs}`,{headers:{accept:'application/json'}});
+    const d=await res.json().catch(()=>null);
+    if(!res.ok||!d||!d.outAmount)return{verified:true,routeFound:false,source:'Jupiter lite quote API',detail:'No sell route quoted for 1 token'};
+    return{verified:true,routeFound:true,outAmount:d.outAmount,priceImpactPct:Number(d.priceImpactPct??0),
+      contextSlot:d.contextSlot??null,source:'Jupiter lite quote API (quote only, not executed)'};
+  }catch{return{verified:false}}
+}
+export function registrableDomain(host){
+  const parts=String(host||'').toLowerCase().split('.').filter(Boolean);
+  if(parts.length<=2)return parts.join('.');
+  const twoLevel=['co.uk','com.au','co.id','com.br','co.jp','com.sg'];
+  return twoLevel.includes(parts.slice(-2).join('.'))?parts.slice(-3).join('.'):parts.slice(-2).join('.');
+}
+export async function fetchDomainAge(homepage,fetchFn=fetch){
+  try{
+    if(!homepage)return{verified:false,reason:'no homepage'};
+    const domain=registrableDomain(new URL(homepage).hostname);
+    if(!domain||!domain.includes('.'))return{verified:false};
+    const res=await fetchFn(`https://rdap.org/domain/${encodeURIComponent(domain)}`,{headers:{accept:'application/rdap+json'}});
+    if(!res.ok)return{verified:false,domain,reason:'RDAP unavailable for this TLD/domain'};
+    const d=await res.json();
+    const reg=(d.events||[]).find(e=>e.eventAction==='registration')?.eventDate||null;
+    if(!reg)return{verified:false,domain};
+    return{verified:true,domain,registeredAt:reg,ageDays:Math.floor((Date.now()-new Date(reg))/864e5),
+      source:'RDAP via rdap.org (registry data)'};
   }catch{return{verified:false}}
 }
 
@@ -129,7 +259,9 @@ export function scoreToken(t){
   const media=scoreMedia(t);
   risk=Math.round((1-MEDIA_RISK_WEIGHT)*marketRisk+MEDIA_RISK_WEIGHT*media.risk);
   reasons.push(`Media analysis ${media.score}/100 (${media.label}, 20% of total risk)${media.unknownFields.length?'; unknown fields scored 0: '+media.unknownFields.join(', '):''}.`);
-  const decision=risk>=45?'BLOCK':risk>=25?'CAUTION':'SIGN';
+  let decision=risk>=45?'BLOCK':risk>=25?'CAUTION':'SIGN';
+  const staleCritical=(t.signals||[]).filter(x=>x.critical&&x.freshness!=='live');
+  if(staleCritical.length){decision='BLOCK';reasons.push('Fail-closed: stale/missing risk-critical data ('+staleCritical.map(x=>x.label).join(', ')+').');}
   const capSol=decision==='BLOCK'?0:decision==='CAUTION'?0.25:2;
   return{decision,risk,marketRisk,media,capSol,warnings:buildWarnings(t),reasons};
 }
@@ -160,7 +292,7 @@ export async function verifyReceipt(r){
 export const PRESETS={
   healthy:{label:'Healthy — USDC (live CoinGecko)',mint:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'},
   sol:{label:'Healthy — Wrapped SOL (live CoinGecko)',mint:'So11111111111111111111111111111111111111112'},
-  risky:{label:'Risky — thin-pool demo scenario',mint:'7xKzDemoThinPool1111111111111111111111111',demo:{known:true,symbol:'THIN',priceUsd:0.00042,marketCap:180000,volume24h:1200,liquidityUsd:3400,priceChange24h:-63,poolCount:1,ageDays:2,media:{watchlistUsers:12,sentimentUpPct:88,categories:['Meme'],links:{},marketCapRank:null,trendingRank:null},authorities:{verified:true,exists:true,mintAuthority:'DemoMintAuthority1111111111111111111111',freezeAuthority:'DemoFreezeAuthority11111111111111111111',extensions:[]}}},
+  risky:{label:'Risky — thin-pool demo scenario',mint:'7xKzDemoThinPool1111111111111111111111111',demo:{known:true,symbol:'THIN',priceUsd:0.00042,marketCap:180000,volume24h:1200,liquidityUsd:3400,priceChange24h:-63,poolCount:1,ageDays:2,media:{watchlistUsers:12,sentimentUpPct:88,categories:['Meme'],links:{},marketCapRank:null,trendingRank:null},authorities:{verified:true,exists:true,mintAuthority:'DemoMintAuthority1111111111111111111111',freezeAuthority:'DemoFreezeAuthority11111111111111111111',extensions:[]},holders:{verified:true,top1Pct:42,top10Pct:78,caveat:'Labelled demo scenario'},pool:{verified:true,poolCount:1,mainPool:'THIN/SOL demo',reserveUsd:3400,poolCreatedAt:new Date(Date.now()-2*864e5).toISOString(),poolAgeDays:2,buys24h:5,sells24h:80},sellSim:{verified:true,routeFound:false,source:'Labelled demo scenario'},domain:{verified:false},liquidityChangePct24h:-72}},
   unknown:{label:'Unknown mint — must block',mint:'11111111111111111111111111111111'}
 };
 export async function fetchCoinGecko(mint,fetchFn=fetch){
@@ -185,5 +317,22 @@ export async function fetchCoinGecko(mint,fetchFn=fetch){
         twitter:L.twitter_screen_name||null,telegram:L.telegram_channel_identifier||null,
         github:first(L.repos_url?.github)}}};
   token.authorities=await fetchMintAuthorities(mint,fetchFn);
+  const [holders,pool,sellSim,domain]=await Promise.all([
+    fetchHolderConcentration(mint,fetchFn),fetchPoolData(mint,fetchFn),
+    fetchSellSimulation(mint,token.authorities?.decimals,fetchFn),
+    fetchDomainAge(token.media.links.homepage,fetchFn)]);
+  token.holders=holders;token.pool=pool;token.sellSim=sellSim;token.domain=domain;
+  if(pool?.verified&&pool.reserveUsd){token.liquidityUsd=pool.reserveUsd;token.liquidityIsProxy=false;token.poolCount=pool.poolCount;
+    if(pool.poolAgeDays!==null)token.ageDays=pool.poolAgeDays;}
+  const nowIso=new Date().toISOString();
+  token.signals=[
+    signal('market','Market price/volume','CoinGecko public API',d.last_updated||null,'medium','listed coin aggregate',`$${token.priceUsd??'?'}, vol $${fmt(token.volume24h)}`,true),
+    signal('media','Media footprint','CoinGecko public API + trending',d.last_updated||null,'medium','watchlist/sentiment/links/categories/rank',`watchlist ${token.media.watchlistUsers??'unknown'}`,false),
+    signal('authority','Mint/freeze authority','Solana public RPC',token.authorities?.verified?nowIso:null,token.authorities?.verified?'high':'low','mint account only',token.authorities?.verified?'checked':'unverified',true),
+    signal('holders','Holder concentration','Solana public RPC',holders?.verified?nowIso:null,holders?.verified?'medium':'low','largest accounts (may include pools/CEX)',holders?.verified?`top10 ${holders.top10Pct}%`:'unverified',false),
+    signal('pool','Pool age/reserve','GeckoTerminal public API',pool?.verified?nowIso:null,pool?.verified?'medium':'low',pool?.coverage||'unavailable',pool?.verified?`${pool.mainPool} reserve $${fmt(pool.reserveUsd)}`:'unverified',true),
+    signal('sell','Sell simulation (quote)','Jupiter lite quote API',sellSim?.verified?nowIso:null,sellSim?.verified?'medium':'low','1-token quote, not executed',sellSim?.verified?(sellSim.routeFound?'route quoted':'no route'):'unverified',true),
+    signal('domain','Website domain age','RDAP via rdap.org',domain?.verified?nowIso:null,domain?.verified?'high':'low','registrable domain only',domain?.verified?`${domain.domain} ${domain.ageDays}d`:'unverified',false),
+  ];
   return token;
 }

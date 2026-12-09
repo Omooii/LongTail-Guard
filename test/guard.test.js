@@ -1,5 +1,19 @@
 import test from 'node:test';import assert from 'node:assert';
 import {validMint,scoreToken,receiptPayload,signReceipt,verifyReceipt,PRESETS,fetchCoinGecko} from '../guard.js';
+
+const fullStub=(trendingCoins=[])=>async(url,opts={})=>{
+ const now=new Date().toISOString();
+ if(url.includes('trending'))return{ok:true,json:async()=>({coins:trendingCoins})};
+ if(url.includes('geckoterminal'))return{ok:true,json:async()=>({data:[{attributes:{name:'SOL / USDC',address:'Pool111',pool_created_at:'2024-01-01T00:00:00Z',reserve_in_usd:'15000000',volume_usd:{h24:'70000000'},transactions:{h24:{buys:1000,sells:900}}}}]})};
+ if(url.includes('jup.ag'))return{ok:true,json:async()=>({outAmount:'16518050',priceImpactPct:'0',contextSlot:123})};
+ if(url.includes('rdap.org'))return{ok:true,json:async()=>({events:[{eventAction:'registration',eventDate:'1999-04-09T04:00:00Z'}]})};
+ if(url.includes('mainnet-beta')){const body=JSON.parse(opts.body||'{}');
+   if(body.method==='getTokenLargestAccounts')return{ok:true,json:async()=>({result:{context:{slot:1},value:[{uiAmount:100},{uiAmount:50}]}})};
+   if(body.method==='getTokenSupply')return{ok:true,json:async()=>({result:{value:{uiAmount:10000}}})};
+   return{ok:true,json:async()=>({result:{value:{owner:'Tokenkeg',data:{parsed:{info:{mintAuthority:'Auth',freezeAuthority:'Freeze',decimals:6,extensions:[]}}}}}})};}
+ return{ok:true,json:async()=>({id:'usd-coin',symbol:'usdc',name:'USDC',last_updated:now,categories:['Stablecoins','Solana Ecosystem','USD Stablecoin'],watchlist_portfolio_users:263426,sentiment_votes_up_percentage:25,market_cap_rank:4,links:{homepage:['https://example.com'],chat_url:['https://discord.example'],repos_url:{github:['https://github.com/example']},whitepaper:'https://example.com/wp'},market_data:{current_price:{usd:1},market_cap:{usd:6e10},total_volume:{usd:2e8},price_change_percentage_24h:0.01}})};
+};
+
 test('mint validation',()=>{assert.ok(validMint(PRESETS.healthy.mint));assert.ok(!validMint('not a mint!!'));assert.ok(!validMint(''))});
 test('healthy token signs with cap',()=>{const s=scoreToken({known:true,liquidityUsd:5e8,volume24h:2e8,marketCap:6e10,priceChange24h:0.1,poolCount:5,ageDays:900,media:{watchlistUsers:263426,sentimentUpPct:25,categories:['Stablecoins','Solana Ecosystem','USD Stablecoin'],marketCapRank:4,links:{homepage:'https://example.com',chat:'https://discord.example',github:'https://github.com/example',whitepaper:'https://example.com/wp'}}});assert.equal(s.decision,'SIGN');assert.ok(s.capSol>0)});
 test('thin pool blocked, cap zero',()=>{const s=scoreToken(PRESETS.risky.demo);assert.equal(s.decision,'BLOCK');assert.equal(s.capSol,0)});
@@ -8,8 +22,8 @@ test('extreme move raises risk',()=>{const a=scoreToken({known:true,liquidityUsd
 const b=scoreToken({known:true,liquidityUsd:2e6,volume24h:2e5,marketCap:1e8,priceChange24h:-80,poolCount:3,ageDays:300});assert.ok(b.risk>a.risk)});
 test('signed receipt verifies, tamper fails',async()=>{const r=await signReceipt(receiptPayload({mint:PRESETS.healthy.mint,symbol:'USDC',decision:'SIGN',risk:5,capSol:2,source:'test'}));
 assert.ok(await verifyReceipt(r));const t=structuredClone(r);t.payload.capSol=999;assert.ok(!(await verifyReceipt(t)))});
-test('coingecko mapping with stub fetch',async()=>{const stub=async(url)=>url.includes('trending')?{ok:true,json:async()=>({coins:[]})}:{ok:true,json:async()=>({id:'usd-coin',symbol:'usdc',name:'USDC',categories:['Stablecoins','Solana Ecosystem','USD Stablecoin'],watchlist_portfolio_users:263426,sentiment_votes_up_percentage:25,market_cap_rank:4,links:{homepage:['https://example.com'],chat_url:['https://discord.example'],repos_url:{github:['https://github.com/example']},whitepaper:'https://example.com/wp'},market_data:{current_price:{usd:1},market_cap:{usd:6e10},total_volume:{usd:2e8},price_change_percentage_24h:0.01}})};
-const t=await fetchCoinGecko(PRESETS.healthy.mint,stub);assert.equal(t.symbol,'USDC');assert.ok(t.liquidityIsProxy);assert.equal(scoreToken(t).decision,'SIGN')});
+test('coingecko mapping with stub fetch',async()=>{const stub=fullStub();
+const t=await fetchCoinGecko(PRESETS.healthy.mint,stub);assert.equal(t.symbol,'USDC');assert.equal(t.liquidityIsProxy,false);assert.equal(t.liquidityUsd,15000000);assert.equal(scoreToken(t).decision,'SIGN')});
 test('coingecko error throws for fail-closed handling',async()=>{await assert.rejects(()=>fetchCoinGecko('x',async()=>({ok:false,status:404})))});
 import {scoreMedia,MEDIA_WEIGHTS,MEDIA_RISK_WEIGHT} from '../guard.js';
 import {readFileSync} from 'node:fs';
@@ -27,12 +41,7 @@ test('trending rank adds media attention points',()=>{const a=scoreMedia({media:
 test('risk warning appears before mint input in UI',()=>{const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
  assert.ok(html.indexOf('TOKEN RISK WARNING')>-1&&html.indexOf('TOKEN RISK WARNING')<html.indexOf('id="mint"'));
  assert.ok(html.includes('Weighted media analysis'))});
-test('coingecko mapping includes media + trending',async()=>{const stub=async(url)=>url.includes('trending')
- ?{ok:true,json:async()=>({coins:[{item:{id:'usd-coin',score:2}}]})}
- :{ok:true,json:async()=>({id:'usd-coin',symbol:'usdc',name:'USDC',categories:['Stablecoins','Solana Ecosystem','USD Stablecoin'],
-   watchlist_portfolio_users:263426,sentiment_votes_up_percentage:25,market_cap_rank:4,
-   links:{homepage:['https://example.com'],chat_url:['https://discord.example'],repos_url:{github:['https://github.com/example']},whitepaper:'https://example.com/wp'},
-   market_data:{current_price:{usd:1},market_cap:{usd:6e10},total_volume:{usd:2e8},price_change_percentage_24h:0.01}})};
+test('coingecko mapping includes media + trending',async()=>{const stub=fullStub([{item:{id:'usd-coin',score:2}}]);
  const t=await fetchCoinGecko(PRESETS.healthy.mint,stub);assert.equal(t.media.watchlistUsers,263426);assert.equal(t.media.trendingRank,2);
  assert.ok(scoreMedia(t).score>=70);assert.equal(scoreToken(t).decision,'SIGN')});
 import {buildWarnings,fetchMintAuthorities} from '../guard.js';
@@ -58,3 +67,18 @@ test('fetchMintAuthorities parses RPC jsonParsed',async()=>{const stub=async()=>
  const a=await fetchMintAuthorities('mint',stub);assert.equal(a.verified,true);assert.equal(a.mintAuthority,'Auth111');assert.equal(a.freezeAuthority,null);
  assert.deepEqual(a.extensions,['transferFeeConfig'])});
 test('fetchMintAuthorities failure is unverified, not safe',async()=>{const a=await fetchMintAuthorities('mint',async()=>{throw new Error('down')});assert.equal(a.verified,false)});
+import {fetchHolderConcentration,fetchPoolData,fetchSellSimulation,fetchDomainAge,freshnessOf,signal} from '../guard.js';
+test('holder concentration top10 pct',async()=>{const a=await fetchHolderConcentration('m',fullStub());assert.equal(a.verified,true);assert.equal(a.top10Pct,1.5)});
+test('pool age/reserve from GeckoTerminal stub',async()=>{const a=await fetchPoolData('m',fullStub());assert.equal(a.verified,true);assert.ok(a.poolAgeDays>365);assert.equal(a.reserveUsd,15000000)});
+test('sell simulation route quoted, not executed',async()=>{const a=await fetchSellSimulation('m',6,fullStub());assert.equal(a.routeFound,true)});
+test('domain age RDAP',async()=>{const a=await fetchDomainAge('https://www.example.com/x',fullStub());assert.equal(a.verified,true);assert.ok(a.ageDays>9000)});
+test('freshness stale/missing',()=>{assert.equal(freshnessOf(new Date().toISOString()),'live');assert.equal(freshnessOf('2020-01-01T00:00:00Z'),'very stale');assert.equal(freshnessOf(null),'stale/missing')});
+test('stale critical signal fails closed BLOCK',()=>{const s=scoreToken({known:true,liquidityUsd:5e8,volume24h:2e8,marketCap:6e10,priceChange24h:0.1,poolCount:5,ageDays:900,
+ media:{watchlistUsers:263426,sentimentUpPct:25,categories:['Stablecoins','Solana Ecosystem','USD'],marketCapRank:4,links:{homepage:'https://example.com',chat:'x',github:'y',whitepaper:'z'}},
+ signals:[signal('market','Market','CoinGecko','2020-01-01T00:00:00Z','medium','agg','x',true)]});
+ assert.equal(s.decision,'BLOCK');assert.equal(s.capSol,0);assert.ok(s.warnings.some(w=>w.code==='stale-critical'))});
+test('risky preset warnings: holders, young pool, sell sim, liquidity drop, fake media',()=>{const w=buildWarnings(PRESETS.risky.demo);
+ for(const code of ['holder-concentration','young-pool','sell-simulation','sudden-liquidity','fake-media'])assert.ok(w.some(x=>x.code===code),code)});
+test('signals carry source/timestamp/confidence/coverage',async()=>{const t=await fetchCoinGecko(PRESETS.healthy.mint,fullStub());
+ assert.ok(t.signals.length>=7);for(const x of t.signals){assert.ok(x.source&&x.fetchedAt&&x.freshness&&x.confidence&&x.coverage,x.key)}
+ assert.equal(scoreToken(t).decision,'SIGN')});

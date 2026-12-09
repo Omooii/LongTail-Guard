@@ -12,6 +12,11 @@
   categories 15, rank/trending 15; missing = 0/unknown, unknown token blocked);
   attribution in UI/README. API claim/profile/submit: Tatang manual steps,
   claim deadline 13 Dec 06:59 WIB, submit deadline ~16 Dec 06:59 WIB.
+- Latest data per signal: source, timestamp/freshness, confidence, coverage;
+  stale/missing critical data fails closed. Sell simulation (Jupiter quote),
+  holder concentration, pool age, website age (RDAP), fake-media indicators,
+  sudden liquidity/sell-pressure warnings — indicators labelled, unavailable
+  labelled unverified.
 - Explicit warnings: website/domain, honeypot indicators (not confirmed,
   sellability untested), mint/freeze authority via Solana RPC when verifiable,
   thin liquidity, unknown token; each labelled verified/indicator/unverified.

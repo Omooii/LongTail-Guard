@@ -50,7 +50,15 @@ tested**, mint/freeze authority verified on-chain via Solana public RPC
 `getAccountInfo` jsonParsed when available (incl. Token-2022 extensions),
 thin liquidity, and unknown token (fail-closed block).
 
-Tests: `npm test` (Node built-in runner, 22 tests).
+Latest-data signals, each shown with source, observed timestamp/freshness,
+confidence and coverage: CoinGecko market/media, GeckoTerminal pool
+age/reserve, Jupiter 1-token sell quote (quote only), Solana RPC holder
+concentration + mint/freeze authority, RDAP website domain age. Fake-media
+and sudden-liquidity warnings are indicators only. Stale/missing
+risk-critical signals (market, authority, pool, sell quote) fail closed:
+BLOCK, cap 0.
+
+Tests: `npm test` (Node built-in runner, 30 tests).
 
 ## Honest status
 - Repo: https://github.com/Omooii/LongTail-Guard
