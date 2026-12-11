@@ -16,6 +16,25 @@ pre{white-space:pre-wrap;word-break:break-all;background:#0b1020;padding:12px;bo
 .wlist{list-style:none;padding:0}.wlist li{border-left:4px solid #eab308;background:#0b1020;border-radius:8px;padding:10px 12px;margin:8px 0}.wlist li.critical,.wlist li.high{border-color:#ef4444}.wlist li.info{border-color:#22c55e}.ev{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#aab4d4}
 .warn{background:#5b1220;border:2px solid #ef4444;border-radius:16px;padding:16px;margin:14px 0}.warn h2{margin:0 0 6px;font-size:20px;color:#fecdd3}.warn p{margin:0;line-height:1.5}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid #26315a;text-align:left;vertical-align:top}
+/* Tail Gate visual hook: tokens for the gate scene only */
+:root{--gate-clear:#22c55e;--gate-caution:#eab308;--gate-blocked:#ef4444;--gate-unknown:#64748b;--gate-ink:#eef2ff;--gate-muted:#aab4d4;--gate-panel:#0b1020;--gate-line:#33427a}
+html,body{overflow-x:clip}button:focus-visible,input:focus-visible{outline:3px solid var(--gate-caution);outline-offset:2px}
+.gate{margin:14px 0}.gate h2{margin:0 0 2px;font-size:20px}.gate .gate-cap{margin:8px 0 0;font-weight:700;line-height:1.5}
+.gate svg{display:block;width:100%;height:auto;background:var(--gate-panel);border:1px solid var(--gate-line);border-radius:12px}
+.gate .door{transition:transform .9s ease}.gate[data-door="open"] .door-l{transform:translateX(-46px)}.gate[data-door="open"] .door-r{transform:translateX(46px)}
+.gate[data-door="half"] .door-l{transform:translateX(-20px)}.gate[data-door="half"] .door-r{transform:translateX(20px)}
+.gate .orb{transition:transform 1.1s ease}.gate[data-orb="through"] .orb{transform:translate(392px,-6px)}
+.gate[data-orb="slow"] .orb{transform:translate(300px,-2px)}.gate[data-orb="stopped"] .orb{transform:translate(238px,0)}
+.gate[data-state="checking"] .orb{animation:gatepulse 1s ease-in-out infinite alternate}
+@keyframes gatepulse{from{opacity:.55}to{opacity:1}}
+.gate .post circle{fill:var(--gate-unknown)}.gate .post[data-status="clear"] circle{fill:var(--gate-clear)}
+.gate .post[data-status="caution"] circle{fill:var(--gate-caution)}.gate .post[data-status="blocked"] circle{fill:var(--gate-blocked)}
+.gate .post text{fill:var(--gate-muted);font-size:10.5px}
+.gate-posts{list-style:none;padding:0;margin:10px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:13px}
+.gate-posts li{display:flex;gap:8px;align-items:baseline}.gate-posts .dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--gate-unknown);transform:translateY(1px)}
+.gate-posts li[data-status="clear"] .dot{background:var(--gate-clear)}.gate-posts li[data-status="caution"] .dot{background:var(--gate-caution)}
+.gate-posts li[data-status="blocked"] .dot{background:var(--gate-blocked)}.gate-posts .st{color:var(--gate-muted)}
+@media (prefers-reduced-motion:reduce){.gate .door,.gate .orb{transition:none}.gate[data-state="checking"] .orb{animation:none}}
 </style></head><body><main>
 <p class="small">SOLANA × COINGECKO · LONG TAIL HACKATHON</p>
 <h1>🛡️ LongTail Guard</h1>
@@ -30,6 +49,28 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;b
 <button data-preset="risky">🚨 Risky thin pool</button><button data-preset="unknown">⛔ Unknown mint</button></div>
 <button id="run">Check token risk → sign or block</button>
 <p class="small" id="status" aria-live="polite"></p></div>
+<section class="card gate" id="tailGate" data-state="idle" data-door="shut" data-orb="waiting" aria-label="Tail Gate: the checked token travels the long-tail road past six real risk checkpoints to the sign-or-block gate">
+<h2>The Tail Gate</h2>
+<p class="small">Every mint walks the long-tail road past six real checkpoints. The gate opens only for a healthy token.</p>
+<svg viewBox="0 0 560 240" role="img" aria-label="Token on a winding road approaching a closed gate" aria-hidden="true" focusable="false">
+<path d="M16 196 C130 118 215 214 325 152 C385 118 455 128 544 138" fill="none" stroke="#26315a" stroke-width="16" stroke-linecap="round"/>
+<path d="M16 196 C130 118 215 214 325 152 C385 118 455 128 544 138" fill="none" stroke="#33427a" stroke-width="2" stroke-dasharray="8 10" stroke-linecap="round"/>
+<g class="post" data-post="authority"><circle cx="104" cy="158" r="9"/><text x="104" y="140" text-anchor="middle">1</text></g>
+<g class="post" data-post="holders"><circle cx="168" cy="176" r="9"/><text x="168" y="202" text-anchor="middle">2</text></g>
+<g class="post" data-post="liquidity"><circle cx="232" cy="182" r="9"/><text x="232" y="164" text-anchor="middle">3</text></g>
+<g class="post" data-post="exit"><circle cx="292" cy="162" r="9"/><text x="292" y="190" text-anchor="middle">4</text></g>
+<g class="post" data-post="age"><circle cx="348" cy="140" r="9"/><text x="348" y="122" text-anchor="middle">5</text></g>
+<g class="post" data-post="media"><circle cx="398" cy="130" r="9"/><text x="398" y="156" text-anchor="middle">6</text></g>
+<rect x="404" y="52" width="80" height="18" rx="6" fill="#1e2a4d"/>
+<text x="444" y="65" text-anchor="middle" fill="#eef2ff" font-size="11" font-weight="700">SIGN / BLOCK</text>
+<rect x="406" y="70" width="10" height="124" fill="#33427a"/><rect x="472" y="70" width="10" height="124" fill="#33427a"/>
+<rect class="door door-l" x="416" y="76" width="28" height="112" rx="4" fill="#5b1220" stroke="#ef4444"/>
+<rect class="door door-r" x="444" y="76" width="28" height="112" rx="4" fill="#5b1220" stroke="#ef4444"/>
+<g class="orb"><circle cx="52" cy="172" r="21" fill="#eab308" stroke="#fde68a" stroke-width="3"/><text id="gateSymbol" x="52" y="177" text-anchor="middle" font-size="12" font-weight="800" fill="#04120a">?</text></g>
+</svg>
+<ul class="gate-posts" id="gatePosts"></ul>
+<p class="gate-cap" id="gateCaption" aria-live="polite">Gate shut. Paste a mint or tap a preset — the token must pass the checkpoints first.</p>
+</section>
 <div class="card" id="result" hidden></div>
 <div class="card" id="receiptCard" hidden><h2>Signed guard receipt</h2><pre id="receipt"></pre>
 <button id="verify">Verify receipt signature</button><div class="receipt-actions"><button id="copyReceipt">Copy receipt JSON</button><button id="exportReceipt">Export receipt JSON</button></div><p class="small" id="verifyOut"></p><p class="small">Receipt is ephemeral self-signed: proves payload integrity + expiry (15 min) only, NOT issuer identity.</p></div>
@@ -37,6 +78,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;b
 </main>
 <script type="module">
 import {validMint,scoreToken,receiptPayload,signReceipt,verifyReceipt,PRESETS,fetchCoinGecko,fmt} from './guard.js';
+import {gateState,GATE_CHECKPOINTS} from './gate.js';
 // Secure backend (Vercel /api/coingecko, Analyst key server-side only).
 // Same-origin on Vercel; GitHub Pages (and any other host) uses the live
 // Vercel deployment below. window.LONGTAIL_BACKEND_URL overrides; set it to
@@ -44,17 +86,25 @@ import {validMint,scoreToken,receiptPayload,signReceipt,verifyReceipt,PRESETS,fe
 const BACKEND_URL=window.LONGTAIL_BACKEND_URL??(location.hostname.endsWith('.vercel.app')?location.origin:'https://tail-guard.vercel.app');
 const $=id=>document.getElementById(id);const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); let lastReceipt=null, presetDemo=null, running=false;
 const setBusy=b=>{$('run').disabled=b;document.querySelectorAll('[data-preset]').forEach(x=>x.disabled=b);};
+// Tail Gate scene: pure reflection of the real score/warnings (gate.js).
+const gatePostsHtml=states=>states.map((s,i)=>`<li data-status="${esc(s.status)}"><span class="dot" aria-hidden="true"></span><span>${i+1}. ${esc(s.label)} <span class="st">— ${esc(s.status)}: ${esc(s.detail)}</span></span></li>`).join('');
+const paintPosts=states=>{states.forEach(s=>{const p=document.querySelector(`[data-post="${s.id}"]`);if(p)p.dataset.status=s.status;});$('gatePosts').innerHTML=gatePostsHtml(states);};
+paintPosts(GATE_CHECKPOINTS.map(c=>({id:c.id,label:c.label,status:'unknown',detail:'waiting for a check'})));
+const gateChecking=symbol=>{const g=$('tailGate');g.dataset.state='checking';g.dataset.door='shut';g.dataset.orb='waiting';$('gateSymbol').textContent=(symbol||'?').slice(0,4);$('gateCaption').textContent='Walking the checkpoints… gate stays shut until the data decides.';paintPosts(GATE_CHECKPOINTS.map(c=>({id:c.id,label:c.label,status:'unknown',detail:'checking'})));};
+const renderGate=(score,symbol,caption)=>{const s=gateState(score);const g=$('tailGate');g.dataset.state='done';g.dataset.door=s.door;g.dataset.orb=s.orb;$('gateSymbol').textContent=(symbol||'?').slice(0,4);paintPosts(s.checkpoints);$('gateCaption').textContent=caption||s.caption;};
 document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{const p=PRESETS[b.dataset.preset];$('mint').value=p.mint;presetDemo=p.demo||null;$('run').click();});
 $('mint').addEventListener('input',()=>presetDemo=null);
 $('run').onclick=async()=>{if(running)return;running=true;setBusy(true);try{
   const mint=$('mint').value.trim(); $('receiptCard').hidden=true;
-  if(!validMint(mint)){$('status').textContent='⚠️ That is not a valid Solana mint address (base58, 32–44 chars). Blocked.';return;}
+  if(!validMint(mint)){$('status').textContent='⚠️ That is not a valid Solana mint address (base58, 32–44 chars). Blocked.';renderGate({decision:'BLOCK',risk:100,capSol:0,warnings:[{level:'critical',code:'unknown-token',title:'Invalid mint address'}]},'?','Gate shut — that is not a valid mint address. Blocked, cap 0 SOL.');return;}
+  gateChecking(presetDemo?.symbol);
   $('status').textContent='Checking 5 sources in parallel: CoinGecko market/media/heat · Solana RPC authority+holders · GeckoTerminal pool · Jupiter sell quote · RDAP domain age… (each fetch times out at 8s)';
   let token,source;
   if(presetDemo){token=presetDemo;source='Labelled demo scenario (thin pool)';}
   else{try{token=await fetchCoinGecko(mint,fetch,{backendUrl:BACKEND_URL});source=token.source;}
     catch(e){token={known:false};source='CoinGecko lookup failed / token unknown — fail-closed block';}}
   const s=scoreToken(token);
+  renderGate(s,token.symbol);
   const cls=s.decision==='SIGN'?'sign':s.decision==='BLOCK'?'block':'caution';
   $('result').hidden=false;
   const heatRows=(s.ecosystemHeat?.components||[]).map(c=>`<tr><td>${esc(c.label)}</td><td>${c.score}/${c.weight}</td><td>${esc(c.detail)}</td></tr>`).join('');

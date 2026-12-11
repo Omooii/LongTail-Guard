@@ -33,3 +33,14 @@ test('UI polish: busy disables run+presets, receipt secondary actions side-by-si
   assert.match(html, /\.receipt-actions\{display:grid;grid-template-columns:1fr 1fr;gap:8px\}/);
   assert.match(html, /\.receipt-actions button\{background:#1e2a4d;color:#dbe4ff/);
 });
+
+test('UI Tail Gate: scene bound to real score, reduced-motion respected', async () => {
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="tailGate" data-state="idle" data-door="shut"/);
+  assert.match(html, /import \{gateState,GATE_CHECKPOINTS\} from '\.\/gate\.js'/);
+  assert.match(html, /renderGate\(s,token\.symbol\)/);
+  assert.match(html, /gateChecking\(presetDemo\?\.symbol\)/);
+  assert.match(html, /@media \(prefers-reduced-motion:reduce\)/);
+  assert.match(html, /button:focus-visible,input:focus-visible/);
+  assert.match(html, /aria-live="polite"[^>]*>Gate shut/);
+});

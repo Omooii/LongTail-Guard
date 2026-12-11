@@ -40,9 +40,14 @@
 - Audit fixes: critical on-chain/sell signals force BLOCK/CAUTION, weights
   70/20/10, receipt expiry + honest self-signed trust limit, 8s fetch
   timeouts, AI-agent GET /api/guard JSON endpoint, ?mint= deep link,
-  copy/export receipt, CI workflow local only (403 on push), tests 67/67.
+  copy/export receipt, CI workflow local only (403 on push), tests 74/74.
   Remaining fixes: Pages defaults to live Vercel backend, Solana RPC
   fallbacks with 429/timeout fall-through, /api/guard rate-limited even
   without API key; cache/rate state honestly per-instance in-memory.
+- Visual hook (11 Dec 2026): The Tail Gate — the token walks past six
+  real checkpoints (authority, holders, liquidity, exit route, pool/domain
+  age, media/data) coloured by its actual warnings; SIGN opens the gate,
+  CAUTION half-opens, BLOCK stays shut at cap 0. Pure reflection of the
+  guard result, reduced-motion respected, no new claims.
 - Demo presets: Wrapped SOL primary Healthy; USDC labelled regulated /
   active authority, expected CAUTION (active mint/freeze authority).
